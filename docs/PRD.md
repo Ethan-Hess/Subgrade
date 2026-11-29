@@ -1,6 +1,8 @@
 # Product Requirements Document: Subgrade
 
-## House Finishing & Code-Compliant Takeoff App (v1 MVP)
+> **Full-Lifecycle Documentation:** See [ARCHITECTURE.md](./ARCHITECTURE.md) for system design, [REQUIREMENTS.md](./REQUIREMENTS.md) for traceable `FR-*`/`NFR-*` acceptance criteria, and [ROADMAP.md](./ROADMAP.md) for the sequenced `M0`–`M6` delivery plan.
+
+## House Finishing & Code-Compliant Takeoff App (v1 MVP & Lifecycle Vision)
 
 ## 1. Executive Summary & Product Vision
 
@@ -93,7 +95,12 @@ The project follows an **Open-Core** architectural and business model:
 
 ## 7. Release Milestones
 
-* **M1 (Weeks 1–4):** 2D Canvas Core & Spatial Scene Graph (Konva.js, 1" & 1/4" snapping, walls, openings, obstructions, bath presets)
-* **M2 (Weeks 5–7):** Utah Building Code Rule Engine (`@subgrade/rule-engine`, live sidebar warnings)
-* **M3 (Weeks 8–10):** 1D/2D Material Takeoff & Cut Optimizer (`@subgrade/takeoff`, Utah JSON price book)
-* **M4 (Weeks 11–12):** Permit PDF Exporter & SaaS Persistence (`pdf-lib`, cloud sync)
+For detailed deliverables, dependencies, exit criteria, and post-MVP lifecycle stages, see [ROADMAP.md](./ROADMAP.md).
+
+* **M0 (Baseline — Done):** Monorepo scaffold, `@subgrade/geometry` (`EighthInches`), initial `@subgrade/rule-engine` (3 Utah rules), `@subgrade/takeoff` (1D FFD + 2D guillotine + Utah price book), and read-only Konva prototype.
+* **M1 (v1 Core):** Interactive 2D CAD Core & Local Persistence (Konva.js tools, `1"` & `1/4"` snapping, walls, openings, room solver, obstructions, bath presets, undo/redo, `IndexedDB` + `.subgrade.json`).
+* **M2 (v1 Compliance):** Complete 2021 Utah IRC Rule Engine (`@subgrade/rule-engine`, live canvas & sidebar diagnostics, rule-pack SDK).
+* **M3 (v1 Takeoff):** Automated 6-Phase Material Takeoff & Cut Optimizer (`@subgrade/takeoff`, cut/sheet diagrams, regional Utah price book).
+* **M4 (v1.0 GA):** Permit-Ready Vector PDF Submittal (`@subgrade/pdf-export` via `pdf-lib`, Letter/Tabloid architectural sheets).
+* **M5 (SaaS Platform):** Cloud Sync, Auth, Revision History, Contractor Quoting & Team Collaboration.
+* **M6 (Full Lifecycle):** Multi-Jurisdiction Rule Packs, Read-Only WebGL 3D Preview & Field Inspection Mode.

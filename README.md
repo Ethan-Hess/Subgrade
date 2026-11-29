@@ -13,8 +13,18 @@ Subgrade/
 ├── apps/
 │   └── web/           # @subgrade/web — React + Vite + Konva.js 2D vector canvas & UI shell
 └── docs/
-    └── PRD.md         # Product Requirements Document (v1 MVP)
+    ├── PRD.md           # Product Requirements Document (vision & v1 scope)
+    ├── ARCHITECTURE.md  # Full-lifecycle technical architecture & data model
+    ├── REQUIREMENTS.md  # Traceable functional (FR-*) & non-functional (NFR-*) specs
+    └── ROADMAP.md       # Sequenced M0–M6 milestones, exit criteria & risks
 ```
+
+## Documentation
+
+- [Product Requirements Document (PRD)](./docs/PRD.md) — Product vision, target personas, and construction phases
+- [Architecture Specification](./docs/ARCHITECTURE.md) — Monorepo topology, `EighthInches` scene graph, compliance & takeoff pipelines, PDF export, and SaaS evolution
+- [Requirements Specification](./docs/REQUIREMENTS.md) — Traceable functional (`FR-*`) and non-functional (`NFR-*`) acceptance criteria
+- [Product & Engineering Roadmap](./docs/ROADMAP.md) — Sequenced `M0`–`M6` milestones, deliverables, exit gates, and risk mitigations
 
 ## Quick Start
 
