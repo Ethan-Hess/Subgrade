@@ -1,0 +1,56 @@
+{
+  "region": "US-UT-SaltLake",
+  "currency": "USD",
+  "updatedAt": "2026-11-28",
+  "items": [
+    {
+      "sku": "LUM-24-092-STUD",
+      "name": "2x4x92-5/8\" SPF Precut Stud",
+      "unit": "EA",
+      "unitPrice": 3.85,
+      "vendor": "Utah Lumber Yard Co."
+    },
+    {
+      "sku": "LUM-24-096-PT",
+      "name": "2x4x8' Pressure-Treated Sole Plate",
+      "unit": "EA",
+      "unitPrice": 6.45,
+      "vendor": "Utah Lumber Yard Co."
+    },
+    {
+      "sku": "LUM-24-120-SPF",
+      "name": "2x4x10' SPF Framing Lumber",
+      "unit": "EA",
+      "unitPrice": 5.95,
+      "vendor": "Utah Lumber Yard Co."
+    },
+    {
+      "sku": "DRYWALL-48-12",
+      "name": "1/2\" x 4' x 8' Standard Gypsum Board",
+      "unit": "SHEET",
+      "unitPrice": 14.25,
+      "vendor": "Wasatch Supply"
+    },
+    {
+      "sku": "DRYWALL-48-MR",
+      "name": "1/2\" x 4' x 8' Moisture-Resistant Gypsum Board",
+      "unit": "SHEET",
+      "unitPrice": 18.5,
+      "vendor": "Wasatch Supply"
+    },
+    {
+      "sku": "ELEC-NM-12-2-250",
+      "name": "12/2 NM-B Romex Cable (250 ft)",
+      "unit": "ROLL",
+      "unitPrice": 124.0,
+      "vendor": "Mountain Electrical Supply"
+    },
+    {
+      "sku": "ELEC-NM-14-2-250",
+      "name": "14/2 NM-B Romex Cable (250 ft)",
+      "unit": "ROLL",
+      "unitPrice": 89.0,
+      "vendor": "Mountain Electrical Supply"
+    }
+  ]
+}
