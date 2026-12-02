@@ -120,6 +120,24 @@ export interface Room {
   hasExhaustFanCfm?: number;
   hasSmokeAlarm?: boolean;
   hasCoAlarm?: boolean;
+  polygon?: Point2D[];
+  areaSqFt?: number;
+  perimeterLf?: number;
+}
+
+export type WallOpeningKind = "interior_door" | "cased_opening" | "egress_window";
+
+export interface WallOpening {
+  id: string;
+  wallId: string;
+  kind: WallOpeningKind;
+  offsetAlongWallEighths: EighthInches;
+  widthIn: number;
+  heightIn: number;
+  sillHeightIn?: number;
+  hingeSide?: "left" | "right";
+  swingDirection?: "inward" | "outward";
+  isEgress?: boolean;
 }
 
 export type BathFixtureType = "toilet" | "vanity" | "shower" | "tub_shower";
@@ -136,6 +154,7 @@ export interface BathFixture {
 
 export interface ProposedLayers {
   framedWalls: FramedWall[];
+  openings: WallOpening[];
   rooms: Room[];
   bathFixtures: BathFixture[];
 }
@@ -152,4 +171,13 @@ export interface BasementProject {
   metadata: ProjectMetadata;
   existingConditions: ExistingConditions;
   proposedLayers: ProposedLayers;
+}
+
+export const CURRENT_SCHEMA_VERSION = 1 as const;
+
+export interface SubgradeDocument {
+  schemaVersion: number;
+  appVersion: string;
+  updatedAtIso: string;
+  project: BasementProject;
 }

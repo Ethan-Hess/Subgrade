@@ -55,6 +55,7 @@ function createSampleProject(): BasementProject {
           phase: "Framed",
         },
       ],
+      openings: [],
       rooms: [
         {
           id: "room_bed",

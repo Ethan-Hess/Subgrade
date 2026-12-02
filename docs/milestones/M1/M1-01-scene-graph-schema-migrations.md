@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Ticket ID** | `M1-01` |
 | **Milestone** | Milestone 1 — Interactive 2D CAD Core & Local Persistence |
-| **Status** | `TODO` |
+| **Status** | `DONE` |
 | **Depends On** | `M0` (Completed) |
 | **Packages** | `@subgrade/geometry`, `@subgrade/web` |
 | **Requirements** | `FR-CAD-03`, `FR-PLATFORM-01`, `NFR-PREC-01`, `NFR-REL-01` |
@@ -102,4 +102,13 @@ pnpm build
 
 ## 6. Session Handoff Notes
 
-_Update this section when completing or pausing the ticket._
+- **Completed:** `2026-12-01`
+- **Files Touched:**
+  - `packages/geometry/package.json` (added `zod` `^3.24.2`, resolved `3.25.76` in `pnpm-lock.yaml`)
+  - `packages/geometry/src/types.ts` (added `WallOpeningKind`, `WallOpening`, `Room` derived fields `polygon`/`areaSqFt`/`perimeterLf`, `ProposedLayers.openings`, `CURRENT_SCHEMA_VERSION = 1`, `SubgradeDocument`)
+  - `packages/geometry/src/schema.ts` (strict `zod` schemas bound with `satisfies z.ZodType<...>`, `DocumentValidationError`, `createDocument`, `migrateDocument`, `safeParseDocument`)
+  - `packages/geometry/src/index.ts` (re-exported `./schema.js`)
+  - `packages/geometry/src/schema.test.ts` (5 unit tests covering round-trips, `M0` / `v0` migration, integer `Point2D` & enum errors, unsupported versions)
+  - `apps/web/src/sampleProject.ts` & `packages/rule-engine/src/engine.test.ts` (added `openings: []` to `proposedLayers`)
+- **Verification:** `pnpm build && pnpm typecheck && pnpm test` passed across all workspace packages (`@subgrade/geometry` 8/8 tests, `@subgrade/rule-engine` 1/1 test, `@subgrade/takeoff` 3/3 tests, `@subgrade/web` build & typecheck clean).
+- **Exact Next Step:** Start `M1-02` (`packages/geometry` exact `EighthInches` wall splitting & face/anchor snapping) or `M1-08` (`IndexedDB` autosave & `.subgrade.json` I/O — wait until `M1-04` completes).
