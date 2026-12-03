@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Ticket ID** | `M1-02` |
 | **Milestone** | Milestone 1 — Interactive 2D CAD Core & Local Persistence |
-| **Status** | `TODO` |
+| **Status** | `DONE` |
 | **Depends On** | `M1-01` |
 | **Packages** | `@subgrade/geometry` |
 | **Requirements** | `FR-CAD-01`, `FR-CAD-03`, `NFR-PREC-01` |
@@ -76,4 +76,10 @@ pnpm --filter @subgrade/geometry build
 
 ## 6. Session Handoff Notes
 
-_Update this section when completing or pausing the ticket._
+- **Completed:** `2026-12-02`
+- **Files Touched:**
+  - `packages/geometry/src/segments.ts` (implemented `segmentLengthEighths`, `isZeroLengthSegment`, `segmentIntersection`, `splitWallsAtIntersections`, `reconcileOpeningsAfterWallSplit`, `projectPointOntoSegment`, `snapPointWithAnchorsAndFaces`, `constrainSegmentAngle`, `projectOpeningOnWall`)
+  - `packages/geometry/src/index.ts` (re-exported `./segments.js`)
+  - `packages/geometry/src/segments.test.ts` (8 test cases including deterministic 40-trial randomized property tests across orthogonal, 45°, and arbitrary-angle wall networks)
+- **Verification:** `pnpm typecheck && pnpm test && pnpm build` passed across all workspace packages (`@subgrade/geometry` 16/16 tests, `@subgrade/rule-engine` 1/1 test, `@subgrade/takeoff` 3/3 tests, `@subgrade/web` build & typecheck clean).
+- **Exact Next Step:** Start `M1-03` (Planar Cycle Detection & Automatic Room Polygon Solver in `packages/geometry/src/rooms.ts`).
