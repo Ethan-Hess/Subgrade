@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Ticket ID** | `M1-07` |
 | **Milestone** | Milestone 1 — Interactive 2D CAD Core & Local Persistence |
-| **Status** | `TODO` |
+| **Status** | `DONE` |
 | **Depends On** | `M1-04`, `M1-06` |
 | **Packages** | `@subgrade/web` |
 | **Requirements** | `FR-CAD-02`, `FR-CAD-03`, `FR-CAD-04`, `FR-CAD-05`, `NFR-A11Y-01` |
@@ -65,4 +65,11 @@ pnpm --filter @subgrade/web build
 
 ## 6. Session Handoff Notes
 
-_Update this section when completing or pausing the ticket._
+- **Completed:** `2026-12-02`
+- **Files Touched:**
+  - `apps/web/src/components/PropertyInspector.tsx` (context-sensitive, labeled forms for `ProjectMetadata` + quick room list when unselected, and all 11 `SelectedEntityKind` types including architectural length resizing via `computeResizedWallEndPoint` and `findEntityRefById`)
+  - `apps/web/src/components/Sidebar.tsx` (accessible `Inspector` and `Compliance` tabs, auto-focusing `Inspector` on entity selection, interactive `RuleFinding` buttons with `[ERROR]`/`[WARN]`/`[INFO]` text badges)
+  - `apps/web/src/App.tsx` & `apps/web/src/App.css` (wired `onSelectFinding` to select flagged entity IDs on canvas and styled inspector/tabbed sidebar)
+  - `apps/web/src/state/inspectorCompliance.test.ts` (unit tests for wall resizing, entity lookup, and live `evaluateRules` reactivity on `Room` / `FramedWall` edits and undo)
+- **Verification:** `pnpm typecheck && pnpm test && pnpm build` passed across all workspace packages (`@subgrade/geometry` 22/22, `@subgrade/rule-engine` 1/1, `@subgrade/takeoff` 3/3, `@subgrade/web` 11/11 tests + Vite build).
+- **Exact Next Step:** Start `M1-08` (`IndexedDB` Autosave & `.subgrade.json` Export/Import). Session C (`M1-06`–`M1-07`) is now complete.

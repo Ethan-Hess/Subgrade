@@ -8,9 +8,10 @@ import {
   type ConstructionPhase,
   type Point2D,
 } from "@subgrade/geometry";
-import { UTAH_2021_RULES, evaluateRules } from "@subgrade/rule-engine";
+import { UTAH_2021_RULES, evaluateRules, type RuleFinding } from "@subgrade/rule-engine";
 import { UTAH_PRICE_BOOK, pack1DLumber, pack2DDrywallSheets } from "@subgrade/takeoff";
 import { BasementCanvas } from "./components/BasementCanvas.js";
+import { findEntityRefById } from "./components/PropertyInspector.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { Toolbar } from "./components/Toolbar.js";
 import {
@@ -86,6 +87,18 @@ export function App() {
         { id: "d3", label: "Bath Wet Wall", widthIn: 60, heightIn: 48, moistureResistant: true },
       ]),
     [],
+  );
+
+  const handleSelectFinding = useCallback(
+    (finding: RuleFinding) => {
+      const firstId = finding.entityIds[0];
+      if (!firstId) return;
+      const ref = findEntityRefById(state.present, firstId);
+      if (ref) {
+        dispatch({ type: "SELECT_ENTITY", entity: ref });
+      }
+    },
+    [state.present],
   );
 
   return (
@@ -176,10 +189,14 @@ export function App() {
           onZoomChange={setZoom}
         />
         <Sidebar
+          project={state.present}
+          selectedEntity={state.selectedEntity}
+          dispatch={dispatch}
           compliance={compliance}
           lumberPack={lumberPack}
           drywallPack={drywallPack}
           priceBook={UTAH_PRICE_BOOK}
+          onSelectFinding={handleSelectFinding}
         />
       </main>
     </div>
