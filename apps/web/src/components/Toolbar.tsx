@@ -1,3 +1,7 @@
+import {
+  BATH_FIXTURE_PRESETS,
+  OPENING_PRESETS,
+} from "../presets/cadPresets.js";
 import type { CadTool, EditorAction, SelectedEntityRef } from "../state/editorReducer.js";
 
 interface ToolbarProps {
@@ -6,6 +10,10 @@ interface ToolbarProps {
   canRedo: boolean;
   anchorSnapEnabled: boolean;
   selectedEntity: SelectedEntityRef;
+  openingPresetId: string;
+  fixturePresetId: string;
+  onSelectOpeningPreset: (presetId: string) => void;
+  onSelectFixturePreset: (presetId: string) => void;
   dispatch: (action: EditorAction) => void;
 }
 
@@ -41,6 +49,10 @@ export function Toolbar({
   canRedo,
   anchorSnapEnabled,
   selectedEntity,
+  openingPresetId,
+  fixturePresetId,
+  onSelectOpeningPreset,
+  onSelectFixturePreset,
   dispatch,
 }: ToolbarProps) {
   const renderToolButton = (tool: ToolButtonDef) => {
@@ -75,6 +87,42 @@ export function Toolbar({
         <span className="tool-section-title">Existing</span>
         <div className="tool-list">{EXISTING_CONDITION_TOOLS.map(renderToolButton)}</div>
       </div>
+
+      {activeTool === "opening" && (
+        <div className="tool-section">
+          <span className="tool-section-title">Opening Preset</span>
+          <select
+            className="tool-select-input"
+            aria-label="Opening Preset"
+            value={openingPresetId}
+            onChange={(e) => onSelectOpeningPreset(e.target.value)}
+          >
+            {OPENING_PRESETS.map((preset) => (
+              <option key={preset.id} value={preset.id}>
+                {preset.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {activeTool === "bath_fixture" && (
+        <div className="tool-section">
+          <span className="tool-section-title">Fixture Preset</span>
+          <select
+            className="tool-select-input"
+            aria-label="Fixture Preset"
+            value={fixturePresetId}
+            onChange={(e) => onSelectFixturePreset(e.target.value)}
+          >
+            {BATH_FIXTURE_PRESETS.map((preset) => (
+              <option key={preset.id} value={preset.id}>
+                {preset.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       <div className="tool-section">
         <span className="tool-section-title">Actions</span>

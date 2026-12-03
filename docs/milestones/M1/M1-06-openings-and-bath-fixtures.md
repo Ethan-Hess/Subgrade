@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Ticket ID** | `M1-06` |
 | **Milestone** | Milestone 1 — Interactive 2D CAD Core & Local Persistence |
-| **Status** | `TODO` |
+| **Status** | `DONE` |
 | **Depends On** | `M1-04`, `M1-05` |
 | **Packages** | `@subgrade/web` |
 | **Requirements** | `FR-CAD-03`, `FR-CAD-05` |
@@ -72,4 +72,11 @@ pnpm --filter @subgrade/web build
 
 ## 6. Session Handoff Notes
 
-_Update this section when completing or pausing the ticket._
+- **Completed:** `2026-12-02`
+- **Files Touched:**
+  - `apps/web/src/presets/cadPresets.ts` & `apps/web/src/presets/cadPresets.test.ts` (added `OPENING_PRESETS` for interior doors, cased openings, egress windows, and `BATH_FIXTURE_PRESETS` for toilet, vanity, shower, tub/shower + unit tests)
+  - `apps/web/src/components/canvas/OpeningShape.tsx` (architectural plan-view door leaf + 90° swing arc, cased opening jambs, egress window + exterior well, and host-clamped dragging via `projectOpeningOnWall`)
+  - `apps/web/src/components/canvas/FixtureShape.tsx` (plan-view toilet, vanity, shower, and tub/shower symbols with `21"` front clearance envelope, `15"` centerline guide, rotation, and `pointInPolygon` room association on move)
+  - `apps/web/src/components/Toolbar.tsx`, `apps/web/src/components/BasementCanvas.tsx`, `apps/web/src/App.tsx`, `apps/web/src/App.css` (added preset sub-selectors, Layer 3 symbols, and Layer 5 hover previews)
+- **Verification:** `pnpm typecheck && pnpm test && pnpm build` passed across all workspace packages (`@subgrade/geometry` 22/22, `@subgrade/rule-engine` 1/1, `@subgrade/takeoff` 3/3, `@subgrade/web` 9/9 tests + Vite build).
+- **Exact Next Step:** Start `M1-07` (Property Inspector, Phase Toggling & Live Compliance Wiring).

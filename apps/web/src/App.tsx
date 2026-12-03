@@ -13,6 +13,10 @@ import { UTAH_PRICE_BOOK, pack1DLumber, pack2DDrywallSheets } from "@subgrade/ta
 import { BasementCanvas } from "./components/BasementCanvas.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { Toolbar } from "./components/Toolbar.js";
+import {
+  DEFAULT_FIXTURE_PRESET_ID,
+  DEFAULT_OPENING_PRESET_ID,
+} from "./presets/cadPresets.js";
 import { SAMPLE_UTAH_PROJECT } from "./sampleProject.js";
 import {
   createInitialEditorState,
@@ -36,6 +40,8 @@ export function App() {
   const [cursor, setCursor] = useState<Point2D>({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [cancelDraftSignal, setCancelDraftSignal] = useState(0);
+  const [openingPresetId, setOpeningPresetId] = useState(DEFAULT_OPENING_PRESET_ID);
+  const [fixturePresetId, setFixturePresetId] = useState(DEFAULT_FIXTURE_PRESET_ID);
 
   const handleCancelDraft = useCallback(() => {
     setCancelDraftSignal((n) => n + 1);
@@ -148,6 +154,10 @@ export function App() {
           canRedo={state.future.length > 0}
           anchorSnapEnabled={state.anchorSnapEnabled}
           selectedEntity={state.selectedEntity}
+          openingPresetId={openingPresetId}
+          fixturePresetId={fixturePresetId}
+          onSelectOpeningPreset={setOpeningPresetId}
+          onSelectFixturePreset={setFixturePresetId}
           dispatch={dispatch}
         />
         <BasementCanvas
@@ -157,6 +167,8 @@ export function App() {
           activePhaseFilter={state.activePhaseFilter}
           snapStepEighths={state.snapStepEighths}
           anchorSnapEnabled={state.anchorSnapEnabled}
+          openingPresetId={openingPresetId}
+          fixturePresetId={fixturePresetId}
           highlightedEntityIds={highlightedEntityIds}
           cancelDraftSignal={cancelDraftSignal}
           dispatch={dispatch}

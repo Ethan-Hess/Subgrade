@@ -43,7 +43,7 @@ flowchart LR
 | [M1-03](./M1-03-room-polygon-solver.md) | Planar Cycle Detection & Automatic Room Polygon Solver | `@subgrade/geometry` | `M1-02` | `FR-CAD-04`, `NFR-PREC-01` | `DONE` |
 | [M1-04](./M1-04-command-stack-and-state-reducer.md) | Immutable Command Stack (100-Step Undo/Redo) & Editor Reducer | `@subgrade/web` | `M1-01`, `M1-03` | `FR-CAD-06`, `NFR-REL-01` | `DONE` |
 | [M1-05](./M1-05-interactive-canvas-tools.md) | Interactive 5-Layer Konva Canvas, Drawing Tools & Numeric Entry | `@subgrade/web` | `M1-04` | `FR-CAD-01`, `FR-CAD-02`, `FR-CAD-03`, `FR-CAD-06`, `NFR-PERF-02` | `DONE` |
-| [M1-06](./M1-06-openings-and-bath-fixtures.md) | Parametric Wall Openings & Bathroom Fixture Presets | `@subgrade/web` | `M1-04`, `M1-05` | `FR-CAD-03`, `FR-CAD-05` | `TODO` |
+| [M1-06](./M1-06-openings-and-bath-fixtures.md) | Parametric Wall Openings & Bathroom Fixture Presets | `@subgrade/web` | `M1-04`, `M1-05` | `FR-CAD-03`, `FR-CAD-05` | `DONE` |
 | [M1-07](./M1-07-property-inspector-and-phase-toggling.md) | Property Inspector, Phase Toggling & Live Compliance Wiring | `@subgrade/web` | `M1-04`, `M1-06` | `FR-CAD-02`–`FR-CAD-05`, `NFR-A11Y-01` | `TODO` |
 | [M1-08](./M1-08-indexeddb-autosave-and-json-io.md) | `IndexedDB` Autosave & `.subgrade.json` Export/Import | `@subgrade/web` | `M1-01`, `M1-04` | `FR-PLATFORM-01`, `NFR-REL-01` | `TODO` |
 | [M1-09](./M1-09-e2e-and-performance-verification.md) | Playwright E2E Suite, 2,500 sq ft 60 fps Benchmark & Docs Sync | `@subgrade/web`, `docs/` | `M1-07`, `M1-08` | `M1` Exit Criteria, `NFR-PERF-02` | `TODO` |

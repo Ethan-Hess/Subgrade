@@ -18,16 +18,25 @@ import {
   type ConstructionPhase,
   type EighthInches,
   type FoundationWall,
+  type FramedWall,
   type Point2D,
   type RoomUse,
   type SnapKind,
+  type WallOpening,
 } from "@subgrade/geometry";
+import {
+  getBathFixturePreset,
+  getOpeningPreset,
+  type OpeningPreset,
+} from "../presets/cadPresets.js";
 import type {
   CadTool,
   EditorAction,
   SelectedEntityRef,
 } from "../state/editorReducer.js";
 import { parseArchitecturalLength } from "../utils/architecturalInput.js";
+import { FixtureShape } from "./canvas/FixtureShape.js";
+import { OpeningShape } from "./canvas/OpeningShape.js";
 
 interface BasementCanvasProps {
   project: BasementProject;
@@ -36,6 +45,8 @@ interface BasementCanvasProps {
   activePhaseFilter: ConstructionPhase | "All";
   snapStepEighths: EighthInches;
   anchorSnapEnabled: boolean;
+  openingPresetId: string;
+  fixturePresetId: string;
   highlightedEntityIds?: readonly string[];
   cancelDraftSignal?: number;
   dispatch: (action: EditorAction) => void;
@@ -123,6 +134,61 @@ function resolveWindowBuckPosition(
   return null;
 }
 
+function findOpeningHostTarget(
+  cursor: Point2D,
+  preset: OpeningPreset,
+  framedWalls: readonly FramedWall[],
+  foundationWalls: readonly FoundationWall[],
+): { wallId: string; offsetAlongWallEighths: EighthInches } | null {
+  let bestWallId: string | null = null;
+  let bestOffsetEighths = 0;
+  let bestDist = Infinity;
+
+  for (const wall of framedWalls) {
+    const proj = projectPointOntoSegment(cursor, wall.startPoint, wall.endPoint);
+    if (proj.distanceEighths < bestDist) {
+      bestDist = proj.distanceEighths;
+      bestWallId = wall.id;
+      bestOffsetEighths = projectOpeningOnWall(
+        wall.startPoint,
+        wall.endPoint,
+        cursor,
+        preset.widthIn,
+      );
+    }
+  }
+
+  if (preset.kind === "egress_window") {
+    for (const fw of foundationWalls) {
+      let baseOffset = 0;
+      const segCount = fw.path.length >= 3 ? fw.path.length : fw.path.length - 1;
+      for (let i = 0; i < segCount; i += 1) {
+        const a = fw.path[i]!;
+        const b = fw.path[(i + 1) % fw.path.length]!;
+        const segLen = segmentLengthEighths(a, b);
+        const proj = projectPointOntoSegment(cursor, a, b);
+        if (proj.distanceEighths < bestDist) {
+          bestDist = proj.distanceEighths;
+          bestWallId = fw.id;
+          bestOffsetEighths =
+            baseOffset + projectOpeningOnWall(a, b, cursor, preset.widthIn);
+        }
+        baseOffset += segLen;
+      }
+    }
+  }
+
+  const maxDist = preset.kind === "egress_window" ? 36 : 24;
+  if (!bestWallId || bestDist > maxDist) {
+    return null;
+  }
+
+  return {
+    wallId: bestWallId,
+    offsetAlongWallEighths: bestOffsetEighths,
+  };
+}
+
 export function BasementCanvas({
   project,
   activeTool,
@@ -130,6 +196,8 @@ export function BasementCanvas({
   activePhaseFilter,
   snapStepEighths,
   anchorSnapEnabled,
+  openingPresetId,
+  fixturePresetId,
   highlightedEntityIds = [],
   cancelDraftSignal = 0,
   dispatch,
@@ -631,35 +699,31 @@ export function BasementCanvas({
     }
 
     if (activeTool === "opening") {
-      let bestWall: { id: string; startPoint: Point2D; endPoint: Point2D } | null = null;
-      let bestDist = Infinity;
-
-      for (const wall of project.proposedLayers.framedWalls) {
-        const proj = projectPointOntoSegment(pt, wall.startPoint, wall.endPoint);
-        if (proj.distanceEighths < bestDist) {
-          bestDist = proj.distanceEighths;
-          bestWall = wall;
-        }
-      }
-
-      if (bestWall && bestDist <= 24) {
-        const offsetAlongWallEighths = projectOpeningOnWall(
-          bestWall.startPoint,
-          bestWall.endPoint,
-          pt,
-          32,
-        );
+      const preset = getOpeningPreset(openingPresetId);
+      const target = findOpeningHostTarget(
+        pt,
+        preset,
+        project.proposedLayers.framedWalls,
+        project.existingConditions.foundationWalls,
+      );
+      if (target) {
         dispatch({
           type: "ADD_OPENING",
           opening: {
             id: createEntityId("op"),
-            wallId: bestWall.id,
-            kind: "interior_door",
-            offsetAlongWallEighths,
-            widthIn: 32,
-            heightIn: 80,
-            hingeSide: "left",
-            swingDirection: "inward",
+            wallId: target.wallId,
+            kind: preset.kind,
+            offsetAlongWallEighths: target.offsetAlongWallEighths,
+            widthIn: preset.widthIn,
+            heightIn: preset.heightIn,
+            ...(preset.sillHeightIn !== undefined
+              ? { sillHeightIn: preset.sillHeightIn }
+              : {}),
+            ...(preset.hingeSide !== undefined ? { hingeSide: preset.hingeSide } : {}),
+            ...(preset.swingDirection !== undefined
+              ? { swingDirection: preset.swingDirection }
+              : {}),
+            ...(preset.isEgress !== undefined ? { isEgress: preset.isEgress } : {}),
           },
         });
       }
@@ -667,6 +731,7 @@ export function BasementCanvas({
     }
 
     if (activeTool === "bath_fixture") {
+      const preset = getBathFixturePreset(fixturePresetId);
       const hostRoom = project.proposedLayers.rooms.find(
         (r) => r.polygon && r.polygon.length >= 3 && pointInPolygon(pt, r.polygon),
       );
@@ -675,10 +740,10 @@ export function BasementCanvas({
         fixture: {
           id: createEntityId("bf"),
           roomId: hostRoom?.id ?? "",
-          type: "toilet",
+          type: preset.type,
           position: pt,
-          widthIn: 20,
-          depthIn: 28,
+          widthIn: preset.widthIn,
+          depthIn: preset.depthIn,
           rotationDeg: 0,
         },
       });
@@ -1165,94 +1230,68 @@ export function BasementCanvas({
             </>
           )}
 
-          {/* Basic selectable WallOpening markers (full CAD symbols in M1-06) */}
-          {project.proposedLayers.openings.map((opening) => {
-            const host = project.proposedLayers.framedWalls.find(
-              (w) => w.id === opening.wallId,
-            );
-            if (!host) return null;
-            const len = segmentLengthEighths(host.startPoint, host.endPoint);
-            if (len === 0) return null;
-            const t = Math.min(1, Math.max(0, opening.offsetAlongWallEighths / len));
-            const x = toPx(host.startPoint.x + t * (host.endPoint.x - host.startPoint.x));
-            const y = toPx(host.startPoint.y + t * (host.endPoint.y - host.startPoint.y));
-            const angleDeg =
-              (Math.atan2(
-                host.endPoint.y - host.startPoint.y,
-                host.endPoint.x - host.startPoint.x,
-              ) *
-                180) /
-              Math.PI;
-            const isSelected =
-              selectedEntity?.kind === "opening" && selectedEntity.id === opening.id;
+          {/* Parametric WallOpening CAD symbols */}
+          {project.proposedLayers.openings.map((opening) => (
+            <OpeningShape
+              key={opening.id}
+              opening={opening}
+              framedWalls={project.proposedLayers.framedWalls}
+              foundationWalls={project.existingConditions.foundationWalls}
+              isSelected={
+                selectedEntity?.kind === "opening" && selectedEntity.id === opening.id
+              }
+              isInteractive={isSelectMode}
+              onSelect={(openingId) =>
+                dispatch({
+                  type: "SELECT_ENTITY",
+                  entity: { kind: "opening", id: openingId },
+                })
+              }
+              onMoveOffset={(openingId, nextOffsetEighths) =>
+                dispatch({
+                  type: "UPDATE_OPENING",
+                  id: openingId,
+                  patch: { offsetAlongWallEighths: nextOffsetEighths },
+                })
+              }
+            />
+          ))}
 
-            return (
-              <Group
-                key={opening.id}
-                x={x}
-                y={y}
-                rotation={angleDeg}
-                onClick={(e) => {
-                  if (!isSelectMode) return;
-                  e.cancelBubble = true;
-                  dispatch({
-                    type: "SELECT_ENTITY",
-                    entity: { kind: "opening", id: opening.id },
-                  });
-                }}
-              >
-                <Rect
-                  x={0}
-                  y={-3}
-                  width={opening.widthIn * PX_PER_INCH}
-                  height={6}
-                  fill="#ffffff"
-                  stroke={isSelected ? "#2563eb" : "#0ea5e9"}
-                  strokeWidth={isSelected ? 2 : 1.2}
-                />
-              </Group>
-            );
-          })}
-
-          {/* Basic selectable BathFixture markers (full CAD symbols in M1-06) */}
-          {project.proposedLayers.bathFixtures.map((fixture) => {
-            const isSelected =
-              selectedEntity?.kind === "bath_fixture" && selectedEntity.id === fixture.id;
-            return (
-              <Rect
-                key={fixture.id}
-                x={toPx(fixture.position.x)}
-                y={toPx(fixture.position.y)}
-                width={fixture.widthIn * PX_PER_INCH}
-                height={fixture.depthIn * PX_PER_INCH}
-                rotation={fixture.rotationDeg}
-                fill="rgba(20, 184, 166, 0.25)"
-                stroke={isSelected ? "#2563eb" : "#0f766e"}
-                strokeWidth={isSelected ? 2 : 1.5}
-                draggable={isSelectMode}
-                onClick={(e) => {
-                  if (!isSelectMode) return;
-                  e.cancelBubble = true;
-                  dispatch({
-                    type: "SELECT_ENTITY",
-                    entity: { kind: "bath_fixture", id: fixture.id },
-                  });
-                }}
-                onDragEnd={(e) => {
-                  const snapped = resolveSnap(
-                    { x: toEighths(e.target.x()), y: toEighths(e.target.y()) },
-                    false,
-                    null,
-                  );
-                  dispatch({
-                    type: "UPDATE_BATH_FIXTURE",
-                    id: fixture.id,
-                    patch: { position: snapped.point },
-                  });
-                }}
-              />
-            );
-          })}
+          {/* Parametric BathFixture CAD symbols */}
+          {project.proposedLayers.bathFixtures.map((fixture) => (
+            <FixtureShape
+              key={fixture.id}
+              fixture={fixture}
+              isSelected={
+                selectedEntity?.kind === "bath_fixture" &&
+                selectedEntity.id === fixture.id
+              }
+              isInteractive={isSelectMode}
+              onSelect={(fixtureId) =>
+                dispatch({
+                  type: "SELECT_ENTITY",
+                  entity: { kind: "bath_fixture", id: fixtureId },
+                })
+              }
+              onMoveEnd={(fixtureId, rawPoint) => {
+                const snapped = resolveSnap(rawPoint, false, null);
+                const hostRoom = project.proposedLayers.rooms.find(
+                  (r) =>
+                    r.polygon &&
+                    r.polygon.length >= 3 &&
+                    pointInPolygon(snapped.point, r.polygon),
+                );
+                dispatch({
+                  type: "UPDATE_BATH_FIXTURE",
+                  id: fixtureId,
+                  patch: {
+                    position: snapped.point,
+                    roomId: hostRoom?.id ?? "",
+                  },
+                });
+              }}
+            />
+          ))}
         </Layer>
 
         {/* Layer 4: Compliance & Clearance Overlays */}
@@ -1408,6 +1447,60 @@ export function BasementCanvas({
                 </Group>
               );
             })()}
+
+          {/* Opening & BathFixture hover placement previews */}
+          {activeTool === "opening" && (() => {
+            const preset = getOpeningPreset(openingPresetId);
+            const target = findOpeningHostTarget(
+              cursorSnap.point,
+              preset,
+              project.proposedLayers.framedWalls,
+              project.existingConditions.foundationWalls,
+            );
+            if (!target) return null;
+            const previewOpening: WallOpening = {
+              id: "__preview_opening__",
+              wallId: target.wallId,
+              kind: preset.kind,
+              offsetAlongWallEighths: target.offsetAlongWallEighths,
+              widthIn: preset.widthIn,
+              heightIn: preset.heightIn,
+              ...(preset.sillHeightIn !== undefined
+                ? { sillHeightIn: preset.sillHeightIn }
+                : {}),
+              ...(preset.hingeSide !== undefined ? { hingeSide: preset.hingeSide } : {}),
+              ...(preset.swingDirection !== undefined
+                ? { swingDirection: preset.swingDirection }
+                : {}),
+              ...(preset.isEgress !== undefined ? { isEgress: preset.isEgress } : {}),
+            };
+            return (
+              <OpeningShape
+                opening={previewOpening}
+                framedWalls={project.proposedLayers.framedWalls}
+                foundationWalls={project.existingConditions.foundationWalls}
+                isPreview
+              />
+            );
+          })()}
+
+          {activeTool === "bath_fixture" && (() => {
+            const preset = getBathFixturePreset(fixturePresetId);
+            return (
+              <FixtureShape
+                fixture={{
+                  id: "__preview_fixture__",
+                  roomId: "",
+                  type: preset.type,
+                  position: cursorSnap.point,
+                  widthIn: preset.widthIn,
+                  depthIn: preset.depthIn,
+                  rotationDeg: 0,
+                }}
+                isPreview
+              />
+            );
+          })()}
 
           {/* Live Snap Reticle */}
           {activeTool !== "pan" && !isSpaceDown && (() => {

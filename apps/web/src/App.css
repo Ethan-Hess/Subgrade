@@ -190,6 +190,16 @@ body,
   color: #ffffff;
 }
 
+.tool-select-input {
+  width: 100%;
+  padding: 0.34rem 0.4rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 0.74rem;
+}
+
 .canvas-container {
   position: relative;
   overflow: hidden;
