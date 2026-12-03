@@ -93,14 +93,158 @@ body,
 .workspace {
   flex: 1;
   display: grid;
-  grid-template-columns: 1fr 340px;
+  grid-template-columns: 152px 1fr 340px;
   min-height: 0;
+}
+
+.cad-toolbar {
+  border-right: 1px solid #cbd5e1;
+  background: #ffffff;
+  padding: 0.6rem 0.5rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.tool-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.tool-section-title {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+  padding: 0 0.25rem;
+}
+
+.tool-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.tool-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  width: 100%;
+  padding: 0.36rem 0.48rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  background: #f8fafc;
+  color: #1e293b;
+  font-size: 0.78rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tool-btn:hover:not(:disabled) {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.tool-btn.active {
+  background: #2563eb;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+.tool-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tool-btn-danger:hover:not(:disabled) {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.tool-tag {
+  display: none;
+}
+
+.tool-label {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tool-kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.66rem;
+  padding: 0.08rem 0.28rem;
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.tool-btn.active .tool-kbd {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
 }
 
 .canvas-container {
   position: relative;
   overflow: hidden;
   background: #f8fafc;
+  cursor: crosshair;
+}
+
+.canvas-container.tool-select {
+  cursor: default;
+}
+
+.canvas-container.is-panning {
+  cursor: grab;
+}
+
+.numeric-hud {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: 6px;
+  background: #0f172a;
+  color: #f8fafc;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.25);
+  min-width: 195px;
+}
+
+.numeric-hud label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+}
+
+.numeric-hud input {
+  width: 100%;
+  padding: 0.28rem 0.45rem;
+  border-radius: 4px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #ffffff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+  outline: none;
+}
+
+.numeric-hud input:focus {
+  border-color: #3b82f6;
+}
+
+.numeric-hud-err {
+  font-size: 0.7rem;
+  color: #fca5a5;
 }
 
 .sidebar {

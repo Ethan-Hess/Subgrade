@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Ticket ID** | `M1-05` |
 | **Milestone** | Milestone 1 — Interactive 2D CAD Core & Local Persistence |
-| **Status** | `TODO` |
+| **Status** | `DONE` |
 | **Depends On** | `M1-04` |
 | **Packages** | `@subgrade/web` |
 | **Requirements** | `FR-CAD-01`, `FR-CAD-02`, `FR-CAD-03`, `FR-CAD-06`, `NFR-PERF-02` |
@@ -79,4 +79,11 @@ pnpm --filter @subgrade/web build
 
 ## 6. Session Handoff Notes
 
-_Update this section when completing or pausing the ticket._
+- **Completed:** `2026-12-02`
+- **Files Touched:**
+  - `apps/web/src/utils/architecturalInput.ts` & `apps/web/src/utils/architecturalInput.test.ts` (implemented `parseArchitecturalLength` parsing feet, feet-inches, fractions, decimal feet, and inches into positive integer `EighthInches`, plus unit tests)
+  - `apps/web/src/components/Toolbar.tsx` (accessible `role="toolbar"` CAD palette with `aria-pressed` states, shortcuts, Undo/Redo, Anchor Snap toggle, and Delete)
+  - `apps/web/src/components/BasementCanvas.tsx` (refactored into 5-layer Konva stage: dynamic viewport-bounded `listening={false}` grid, interactive existing conditions with vertex handles, resolved room polygons + thickness-accurate framed walls with endpoint drag handles, `30"x36"` panel clearance + compliance highlight rings, live snap reticles, ghost-line previews, Shift-45° lock, and floating numeric length HUD)
+  - `apps/web/src/App.tsx` & `apps/web/src/App.css` (wired `editorReducer` seeded with `reconcileRooms(SAMPLE_UTAH_PROJECT)`, `useKeyboardShortcuts`, topbar phase/snap/readout controls, reactive `evaluateRules`, and 3-column layout styles)
+- **Verification:** `pnpm typecheck && pnpm test && pnpm build` passed across all workspace packages (`@subgrade/geometry` 22/22, `@subgrade/rule-engine` 1/1, `@subgrade/takeoff` 3/3, `@subgrade/web` 7/7 tests + Vite production build).
+- **Exact Next Step:** Start `M1-06` (Parametric Wall Openings & Bathroom Fixture Presets) or `M1-08` (`IndexedDB` Autosave & `.subgrade.json` Export/Import). Session B (`M1-04`–`M1-05`) is now complete.
