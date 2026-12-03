@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Ticket ID** | `M1-04` |
 | **Milestone** | Milestone 1 — Interactive 2D CAD Core & Local Persistence |
-| **Status** | `TODO` |
+| **Status** | `DONE` |
 | **Depends On** | `M1-01`, `M1-03` |
 | **Packages** | `@subgrade/web` |
 | **Requirements** | `FR-CAD-06`, `NFR-REL-01` |
@@ -100,4 +100,10 @@ pnpm --filter @subgrade/web test
 
 ## 6. Session Handoff Notes
 
-_Update this section when completing or pausing the ticket._
+- **Completed:** `2026-12-02`
+- **Files Touched:**
+  - `apps/web/src/state/editorReducer.ts` (implemented `CadTool`, `SelectedEntityRef`, `EditorState`, `EditorAction`, `MAX_HISTORY_STEPS = 100`, `createInitialEditorState`, `editorReducer` with atomic `splitWallsAtIntersections` + `reconcileOpeningsAfterWallSplit` + `reconcileRooms`, selection sanitization on undo/redo, and non-history UI state actions)
+  - `apps/web/src/state/useKeyboardShortcuts.ts` (implemented `resolveKeyboardShortcut` and `useKeyboardShortcuts` binding `Cmd/Ctrl+Z`, `Cmd/Ctrl+Shift+Z`/`Ctrl+Y`, `Delete`/`Backspace`, `Escape`, `R`, and tool hotkeys `V/W/F/D/B/M/H` while respecting `<input>`/`<textarea>`/`<select>`/`contentEditable` focus)
+  - `apps/web/src/state/editorReducer.test.ts` (5 unit tests covering 100-step undo eviction, future clearing, atomic wall split/delete + room reconciliation, non-history UI actions, rotation/sanitization/`LOAD_PROJECT`, and keyboard shortcut focus rules)
+- **Verification:** `pnpm typecheck && pnpm test && pnpm build` passed across all workspace packages (`@subgrade/geometry` 22/22 tests, `@subgrade/rule-engine` 1/1 test, `@subgrade/takeoff` 3/3 tests, `@subgrade/web` 5/5 tests + Vite build clean).
+- **Exact Next Step:** Start `M1-05` (Interactive 5-Layer Konva Canvas, Drawing Tools & Numeric Entry in `@subgrade/web`) or `M1-08` (`IndexedDB` Autosave & `.subgrade.json` Export/Import).
