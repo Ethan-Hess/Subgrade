@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Ticket ID** | `M1-03` |
 | **Milestone** | Milestone 1 — Interactive 2D CAD Core & Local Persistence |
-| **Status** | `TODO` |
+| **Status** | `DONE` |
 | **Depends On** | `M1-02` |
 | **Packages** | `@subgrade/geometry` |
 | **Requirements** | `FR-CAD-04`, `NFR-PREC-01` |
@@ -73,4 +73,10 @@ pnpm --filter @subgrade/geometry build
 
 ## 6. Session Handoff Notes
 
-_Update this section when completing or pausing the ticket._
+- **Completed:** `2026-12-02`
+- **Files Touched:**
+  - `packages/geometry/src/rooms.ts` (implemented `detectRoomPolygons`, `reconcileRooms`, `pointInPolygon`, `polygonCentroid`, degree-1 spur pruning, foundation-thickness bridging for non-furring walls, furring-shell & sliver handling)
+  - `packages/geometry/src/index.ts` (re-exported `./rooms.js`)
+  - `packages/geometry/src/rooms.test.ts` (6 unit tests covering 4-wall rooms, room splitting with metadata retention, dead-end spur pruning, closed furring-wall loops, `pointInPolygon`/`polygonCentroid`, and `SAMPLE_UTAH_PROJECT` resolution)
+- **Verification:** `pnpm typecheck && pnpm test && pnpm build` passed across all workspace packages (`@subgrade/geometry` 22/22 tests, `@subgrade/rule-engine` 1/1 test, `@subgrade/takeoff` 3/3 tests, `@subgrade/web` build & typecheck clean).
+- **Exact Next Step:** Start `M1-04` (Immutable Command Stack & Editor State Reducer in `@subgrade/web`). Session A (`M1-01`–`M1-03`) is now complete.
