@@ -1,14 +1,15 @@
 import {
   eighthsToInches,
-  segmentLengthEighths,
+  inchesToEighths,
   type BasementProject,
   type FoundationWall,
   type Point2D,
   type WallOpening,
 } from "@subgrade/geometry";
 import type { ClearanceZone } from "@subgrade/rule-engine";
+import { PX_PER_INCH, resolveWallOffset, toPx } from "./canvasUnits.js";
 
-export const CANVAS_PX_PER_INCH = 1.5;
+export const CANVAS_PX_PER_INCH = PX_PER_INCH;
 
 export interface FocusRequest {
   entityIds: readonly string[];
@@ -16,40 +17,17 @@ export interface FocusRequest {
   nonce: number;
 }
 
-function toPx(eighths: number): number {
-  return eighthsToInches(eighths) * CANVAS_PX_PER_INCH;
-}
-
 function resolveWallPathOffsetPx(
   wallId: string,
   offsetAlongWallIn: number,
   foundationWalls: readonly FoundationWall[],
 ): { x: number; y: number } | null {
-  const host = foundationWalls.find((fw) => fw.id === wallId);
-  if (!host || host.path.length < 2) {
-    return null;
-  }
-
-  let remainingEighths = offsetAlongWallIn * 8;
-  const segCount = host.path.length >= 3 ? host.path.length : host.path.length - 1;
-
-  for (let i = 0; i < segCount; i += 1) {
-    const a = host.path[i]!;
-    const b = host.path[(i + 1) % host.path.length]!;
-    const segLen = segmentLengthEighths(a, b);
-    if (segLen <= 0) continue;
-
-    if (remainingEighths <= segLen || i === segCount - 1) {
-      const clamped = Math.max(0, Math.min(segLen, remainingEighths));
-      const t = clamped / segLen;
-      return {
-        x: toPx(a.x + t * (b.x - a.x)),
-        y: toPx(a.y + t * (b.y - a.y)),
-      };
-    }
-    remainingEighths -= segLen;
-  }
-  return null;
+  const resolved = resolveWallOffset(
+    wallId,
+    inchesToEighths(offsetAlongWallIn),
+    foundationWalls,
+  );
+  return resolved ? { x: resolved.xPx, y: resolved.yPx } : null;
 }
 
 export function resolveOpeningCenterPx(
@@ -97,8 +75,21 @@ export function computeFocusBoundsPx(
 
   if (focusRequest.clearanceZone) {
     const z = focusRequest.clearanceZone;
-    expandPx(toPx(z.x), toPx(z.y));
-    expandPx(toPx(z.x + z.width), toPx(z.y + z.height));
+    const ox = toPx(z.x);
+    const oy = toPx(z.y);
+    const w = toPx(z.width);
+    const h = toPx(z.height);
+    const rad = ((z.rotationDeg ?? 0) * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    for (const [lx, ly] of [
+      [0, 0],
+      [w, 0],
+      [w, h],
+      [0, h],
+    ] as const) {
+      expandPx(ox + lx * cos - ly * sin, oy + lx * sin + ly * cos);
+    }
   }
 
   const targetIds = new Set(focusRequest.entityIds);
@@ -175,10 +166,15 @@ export function computeFocusBoundsPx(
     if (panel && targetIds.has(panel.id)) {
       const px = toPx(panel.position.x);
       const py = toPx(panel.position.y);
+      const clearanceWidthIn = Math.max(30, panel.widthIn);
+      const clearanceX = px - ((clearanceWidthIn - panel.widthIn) / 2) * PX_PER_INCH;
+      const clearanceY = py + 10;
       expandPx(px, py);
+      expandPx(px + panel.widthIn * PX_PER_INCH, py + 10);
+      expandPx(clearanceX, clearanceY);
       expandPx(
-        px + Math.max(30, panel.widthIn) * CANVAS_PX_PER_INCH,
-        py + panel.requiredClearanceDepthIn * CANVAS_PX_PER_INCH,
+        clearanceX + clearanceWidthIn * PX_PER_INCH,
+        clearanceY + panel.requiredClearanceDepthIn * PX_PER_INCH,
       );
     }
     for (const stub of project.existingConditions.utilities.plumbingStubOuts) {

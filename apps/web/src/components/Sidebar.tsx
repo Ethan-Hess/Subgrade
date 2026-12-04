@@ -25,6 +25,11 @@ function severityTag(severity: RuleFinding["severity"]): string {
   return "[INFO]";
 }
 
+function isSafeHttpUrl(url: string | undefined): url is string {
+  if (!url) return false;
+  return /^https?:\/\//i.test(url.trim());
+}
+
 export function Sidebar({
   project,
   selectedEntity,
@@ -38,30 +43,63 @@ export function Sidebar({
 }: SidebarProps) {
   const [activeTab, setActiveTab] = useState<SidebarTab>("compliance");
   const prevSelectionRef = useRef<SelectedEntityRef>(null);
+  const inspectorTabRef = useRef<HTMLButtonElement>(null);
+  const complianceTabRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (selectedEntity && !prevSelectionRef.current) {
+    const prev = prevSelectionRef.current;
+    if (
+      selectedEntity &&
+      (!prev || prev.kind !== selectedEntity.kind || prev.id !== selectedEntity.id)
+    ) {
       setActiveTab("inspector");
     }
     prevSelectionRef.current = selectedEntity;
   }, [selectedEntity]);
 
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      const nextTab: SidebarTab =
+        activeTab === "inspector" ? "compliance" : "inspector";
+      setActiveTab(nextTab);
+      if (nextTab === "inspector") {
+        inspectorTabRef.current?.focus();
+      } else {
+        complianceTabRef.current?.focus();
+      }
+    }
+  };
+
   return (
     <aside className="sidebar">
-      <div className="sidebar-tabs" role="tablist" aria-label="Sidebar Panels">
+      <div
+        className="sidebar-tabs"
+        role="tablist"
+        aria-label="Sidebar Panels"
+        onKeyDown={handleTabKeyDown}
+      >
         <button
+          ref={inspectorTabRef}
+          id="sidebar-tab-inspector"
           type="button"
           role="tab"
+          aria-controls="sidebar-panel-inspector"
           aria-selected={activeTab === "inspector"}
+          tabIndex={activeTab === "inspector" ? 0 : -1}
           className={`sidebar-tab ${activeTab === "inspector" ? "active" : ""}`}
           onClick={() => setActiveTab("inspector")}
         >
           Inspector
         </button>
         <button
+          ref={complianceTabRef}
+          id="sidebar-tab-compliance"
           type="button"
           role="tab"
+          aria-controls="sidebar-panel-compliance"
           aria-selected={activeTab === "compliance"}
+          tabIndex={activeTab === "compliance" ? 0 : -1}
           className={`sidebar-tab ${activeTab === "compliance" ? "active" : ""}`}
           onClick={() => setActiveTab("compliance")}
         >
@@ -70,13 +108,23 @@ export function Sidebar({
       </div>
 
       {activeTab === "inspector" ? (
-        <PropertyInspector
-          project={project}
-          selectedEntity={selectedEntity}
-          dispatch={dispatch}
-        />
+        <div
+          id="sidebar-panel-inspector"
+          role="tabpanel"
+          aria-labelledby="sidebar-tab-inspector"
+        >
+          <PropertyInspector
+            project={project}
+            selectedEntity={selectedEntity}
+            dispatch={dispatch}
+          />
+        </div>
       ) : (
-        <>
+        <div
+          id="sidebar-panel-compliance"
+          role="tabpanel"
+          aria-labelledby="sidebar-tab-compliance"
+        >
           <section className="panel">
             <div className="panel-header">
               <h2>Utah 2021 IRC Compliance</h2>
@@ -85,7 +133,9 @@ export function Sidebar({
                 aria-live="polite"
                 className={`badge ${compliance.passed ? "badge-ok" : "badge-err"}`}
               >
-                {compliance.passed ? "PASSED" : `${compliance.errorCount} ERROR`}
+                {compliance.passed
+                  ? "PASSED"
+                  : `${compliance.errorCount} ${compliance.errorCount === 1 ? "ERROR" : "ERRORS"}`}
               </span>
             </div>
             <p className="muted" role="status">
@@ -98,6 +148,12 @@ export function Sidebar({
                   className={`finding finding-${finding.severity}`}
                   onMouseEnter={() => onHoverFinding?.(finding)}
                   onMouseLeave={() => onHoverFinding?.(null)}
+                  onFocusCapture={() => onHoverFinding?.(finding)}
+                  onBlur={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget)) {
+                      onHoverFinding?.(null);
+                    }
+                  }}
                 >
                   <button
                     type="button"
@@ -109,18 +165,16 @@ export function Sidebar({
                         setActiveTab("inspector");
                       }
                     }}
-                    onFocus={() => onHoverFinding?.(finding)}
-                    onBlur={() => onHoverFinding?.(null)}
                   >
                     <div className="finding-title">
                       <strong>{severityTag(finding.severity)}</strong> · {finding.codeReference}
                     </div>
                     <p>{finding.message}</p>
                   </button>
-                  {finding.sourceUrl && (
+                  {isSafeHttpUrl(finding.sourceUrl) && (
                     <div className="finding-actions">
                       <a
-                        href={finding.sourceUrl}
+                        href={finding.sourceUrl.trim()}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="finding-source-link"
@@ -167,7 +221,7 @@ export function Sidebar({
               ))}
             </ul>
           </section>
-        </>
+        </div>
       )}
     </aside>
   );

@@ -1,22 +1,8 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Circle, Ellipse, Group, Line, Rect } from "react-konva";
 import type Konva from "konva";
-import {
-  eighthsToInches,
-  type BathFixture,
-  type EighthInches,
-  type Point2D,
-} from "@subgrade/geometry";
-
-const PX_PER_INCH = 1.5;
-
-function toPx(eighths: EighthInches): number {
-  return eighthsToInches(eighths) * PX_PER_INCH;
-}
-
-function toEighths(px: number): number {
-  return (px / PX_PER_INCH) * 8;
-}
+import type { BathFixture, Point2D } from "@subgrade/geometry";
+import { PX_PER_INCH, toEighths, toPx } from "./canvasUnits.js";
 
 interface FixtureShapeProps {
   fixture: BathFixture;
@@ -27,7 +13,7 @@ interface FixtureShapeProps {
   onMoveEnd?: (fixtureId: string, rawWorldPoint: Point2D) => void;
 }
 
-export function FixtureShape({
+export const FixtureShape = memo(function FixtureShape({
   fixture,
   isSelected = false,
   isInteractive = false,
@@ -233,4 +219,4 @@ export function FixtureShape({
       )}
     </Group>
   );
-}
+});

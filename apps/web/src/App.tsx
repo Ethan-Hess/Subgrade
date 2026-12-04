@@ -58,6 +58,16 @@ export function App() {
     setCancelDraftSignal((n) => n + 1);
   }, []);
 
+  const handleCursorMove = useCallback((point: Point2D) => {
+    const qx = Math.round(point.x);
+    const qy = Math.round(point.y);
+    setCursor((prev) => (prev.x === qx && prev.y === qy ? prev : { x: qx, y: qy }));
+  }, []);
+
+  const handleZoomChange = useCallback((nextZoom: number) => {
+    setZoom((prev) => (Math.abs(prev - nextZoom) < 0.0001 ? prev : nextZoom));
+  }, []);
+
   useKeyboardShortcuts({
     dispatch,
     selectedEntity: state.selectedEntity,
@@ -229,8 +239,8 @@ export function App() {
           focusRequest={focusRequest}
           cancelDraftSignal={cancelDraftSignal}
           dispatch={dispatch}
-          onCursorMove={setCursor}
-          onZoomChange={setZoom}
+          onCursorMove={handleCursorMove}
+          onZoomChange={handleZoomChange}
         />
         <Sidebar
           project={state.present}

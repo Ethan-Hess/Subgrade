@@ -15,6 +15,7 @@ import {
   snapPointToGrid,
   snapPointWithAnchorsAndFaces,
   type BasementProject,
+  type BathFixture,
   type ConstructionPhase,
   type EighthInches,
   type FoundationWall,
@@ -44,6 +45,13 @@ import type {
 import { parseArchitecturalLength } from "../utils/architecturalInput.js";
 import { FixtureShape } from "./canvas/FixtureShape.js";
 import { OpeningShape } from "./canvas/OpeningShape.js";
+import {
+  isClosedPolyline,
+  PX_PER_INCH,
+  resolveWallOffset,
+  toEighths,
+  toPx,
+} from "./canvas/canvasUnits.js";
 
 interface BasementCanvasProps {
   project: BasementProject;
@@ -64,8 +72,6 @@ interface BasementCanvasProps {
   onZoomChange: (scale: number) => void;
 }
 
-const PX_PER_INCH = 1.5;
-
 const ROOM_FILL_BY_USE: Record<RoomUse, string> = {
   habitable: "rgba(59, 130, 246, 0.08)",
   bedroom: "rgba(99, 102, 241, 0.10)",
@@ -76,12 +82,24 @@ const ROOM_FILL_BY_USE: Record<RoomUse, string> = {
   storage: "rgba(100, 116, 139, 0.10)",
 };
 
-function toPx(eighths: EighthInches): number {
-  return eighthsToInches(eighths) * PX_PER_INCH;
-}
-
-function toEighths(px: number): number {
-  return (px / PX_PER_INCH) * 8;
+function getFixtureCenterEighths(
+  position: Point2D,
+  widthIn: number,
+  depthIn: number,
+  rotationDeg: BathFixture["rotationDeg"],
+): Point2D {
+  const hw = Math.round(inchesToEighths(widthIn) / 2);
+  const hd = Math.round(inchesToEighths(depthIn) / 2);
+  switch (rotationDeg) {
+    case 0:
+      return { x: position.x + hw, y: position.y + hd };
+    case 90:
+      return { x: position.x - hd, y: position.y + hw };
+    case 180:
+      return { x: position.x - hw, y: position.y - hd };
+    case 270:
+      return { x: position.x + hd, y: position.y - hw };
+  }
 }
 
 function createEntityId(prefix: string): string {
@@ -116,32 +134,14 @@ function resolveWindowBuckPosition(
   offsetAlongWallIn: number,
   foundationWalls: readonly FoundationWall[],
 ): { x: number; y: number; angleDeg: number } | null {
-  const host = foundationWalls.find((fw) => fw.id === buckWallId);
-  if (!host || host.path.length < 2) {
-    return null;
-  }
-
-  let remainingEighths = inchesToEighths(offsetAlongWallIn);
-  const segCount = host.path.length >= 3 ? host.path.length : host.path.length - 1;
-
-  for (let i = 0; i < segCount; i += 1) {
-    const a = host.path[i]!;
-    const b = host.path[(i + 1) % host.path.length]!;
-    const segLen = segmentLengthEighths(a, b);
-    if (segLen <= 0) continue;
-
-    if (remainingEighths <= segLen || i === segCount - 1) {
-      const clamped = Math.max(0, Math.min(segLen, remainingEighths));
-      const t = clamped / segLen;
-      return {
-        x: toPx(a.x + t * (b.x - a.x)),
-        y: toPx(a.y + t * (b.y - a.y)),
-        angleDeg: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI,
-      };
-    }
-    remainingEighths -= segLen;
-  }
-  return null;
+  const resolved = resolveWallOffset(
+    buckWallId,
+    inchesToEighths(offsetAlongWallIn),
+    foundationWalls,
+  );
+  return resolved
+    ? { x: resolved.xPx, y: resolved.yPx, angleDeg: resolved.angleDeg }
+    : null;
 }
 
 function findOpeningHostTarget(
@@ -170,11 +170,12 @@ function findOpeningHostTarget(
 
   if (preset.kind === "egress_window") {
     for (const fw of foundationWalls) {
+      if (fw.path.length < 2) continue;
       let baseOffset = 0;
-      const segCount = fw.path.length >= 3 ? fw.path.length : fw.path.length - 1;
+      const segCount = fw.path.length - 1;
       for (let i = 0; i < segCount; i += 1) {
         const a = fw.path[i]!;
-        const b = fw.path[(i + 1) % fw.path.length]!;
+        const b = fw.path[i + 1]!;
         const segLen = segmentLengthEighths(a, b);
         const proj = projectPointOntoSegment(cursor, a, b);
         if (proj.distanceEighths < bestDist) {
@@ -219,6 +220,7 @@ export function BasementCanvas({
 }: BasementCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const numericInputRef = useRef<HTMLInputElement>(null);
+  const lastRawWorldRef = useRef<Point2D | null>(null);
 
   const [size, setSize] = useState({ width: 900, height: 640 });
   const [stagePos, setStagePos] = useState({ x: 70, y: 70 });
@@ -313,6 +315,24 @@ export function BasementCanvas({
     };
   }, []);
 
+  useEffect(() => {
+    if (!isMiddlePanning) return;
+    const handleWindowMouseUp = (e: MouseEvent) => {
+      if (e.button === 1) {
+        setIsMiddlePanning(false);
+      }
+    };
+    const handleWindowBlur = () => {
+      setIsMiddlePanning(false);
+    };
+    window.addEventListener("mouseup", handleWindowMouseUp);
+    window.addEventListener("blur", handleWindowBlur);
+    return () => {
+      window.removeEventListener("mouseup", handleWindowMouseUp);
+      window.removeEventListener("blur", handleWindowBlur);
+    };
+  }, [isMiddlePanning]);
+
   const currentAnchor: Point2D | null = useMemo(() => {
     if (isTwoPointTool(activeTool)) {
       return draftStart;
@@ -364,6 +384,21 @@ export function BasementCanvas({
       snapStepEighths,
     ],
   );
+
+  // Recompute snap preview when Shift is toggled while cursor is stationary
+  useEffect(() => {
+    const raw = lastRawWorldRef.current;
+    if (!raw) return;
+    const snapped = resolveSnap(raw, shiftHeld, currentAnchor);
+    setCursorSnap((prev) =>
+      prev.point.x === snapped.point.x &&
+      prev.point.y === snapped.point.y &&
+      prev.snapKind === snapped.snapKind
+        ? prev
+        : snapped,
+    );
+    onCursorMove(snapped.point);
+  }, [shiftHeld, currentAnchor, resolveSnap, onCursorMove]);
 
   const commitTwoPointSegment = useCallback(
     (start: Point2D, end: Point2D) => {
@@ -580,8 +615,15 @@ export function BasementCanvas({
     const raw = getRawWorldPoint(stage);
     if (!raw) return;
 
+    lastRawWorldRef.current = raw;
     const snapped = resolveSnap(raw, e.evt.shiftKey || shiftHeld, currentAnchor);
-    setCursorSnap(snapped);
+    setCursorSnap((prev) =>
+      prev.point.x === snapped.point.x &&
+      prev.point.y === snapped.point.y &&
+      prev.snapKind === snapped.snapKind
+        ? prev
+        : snapped,
+    );
     onCursorMove(snapped.point);
   };
 
@@ -589,6 +631,11 @@ export function BasementCanvas({
     if (e.evt.button === 1) {
       e.evt.preventDefault();
       setIsMiddlePanning(true);
+      const stage = e.target.getStage();
+      if (stage) {
+        stage.draggable(true);
+        stage.startDrag();
+      }
       return;
     }
 
@@ -690,11 +737,12 @@ export function BasementCanvas({
       let bestDist = Infinity;
 
       for (const fw of project.existingConditions.foundationWalls) {
+        if (fw.path.length < 2) continue;
         let accumIn = 0;
-        const segCount = fw.path.length >= 3 ? fw.path.length : fw.path.length - 1;
+        const segCount = fw.path.length - 1;
         for (let i = 0; i < segCount; i += 1) {
           const a = fw.path[i]!;
-          const b = fw.path[(i + 1) % fw.path.length]!;
+          const b = fw.path[i + 1]!;
           const segLen = segmentLengthEighths(a, b);
           const proj = projectPointOntoSegment(pt, a, b);
           if (proj.distanceEighths < bestDist) {
@@ -759,8 +807,9 @@ export function BasementCanvas({
 
     if (activeTool === "bath_fixture") {
       const preset = getBathFixturePreset(fixturePresetId);
+      const centerPt = getFixtureCenterEighths(pt, preset.widthIn, preset.depthIn, 0);
       const hostRoom = project.proposedLayers.rooms.find(
-        (r) => r.polygon && r.polygon.length >= 3 && pointInPolygon(pt, r.polygon),
+        (r) => r.polygon && r.polygon.length >= 3 && pointInPolygon(centerPt, r.polygon),
       );
       dispatch({
         type: "ADD_BATH_FIXTURE",
@@ -788,6 +837,64 @@ export function BasementCanvas({
       commitFoundationDraft(foundationDraft);
     }
   };
+
+  const handleSelectOpening = useCallback(
+    (openingId: string) => {
+      dispatch({
+        type: "SELECT_ENTITY",
+        entity: { kind: "opening", id: openingId },
+      });
+    },
+    [dispatch],
+  );
+
+  const handleMoveOpeningOffset = useCallback(
+    (openingId: string, nextOffsetEighths: EighthInches) => {
+      dispatch({
+        type: "UPDATE_OPENING",
+        id: openingId,
+        patch: { offsetAlongWallEighths: nextOffsetEighths },
+      });
+    },
+    [dispatch],
+  );
+
+  const handleSelectFixture = useCallback(
+    (fixtureId: string) => {
+      dispatch({
+        type: "SELECT_ENTITY",
+        entity: { kind: "bath_fixture", id: fixtureId },
+      });
+    },
+    [dispatch],
+  );
+
+  const handleMoveFixtureEnd = useCallback(
+    (fixtureId: string, rawPoint: Point2D) => {
+      const snapped = resolveSnap(rawPoint, false, null);
+      const fixture = project.proposedLayers.bathFixtures.find((f) => f.id === fixtureId);
+      const centerPt = fixture
+        ? getFixtureCenterEighths(
+            snapped.point,
+            fixture.widthIn,
+            fixture.depthIn,
+            fixture.rotationDeg,
+          )
+        : snapped.point;
+      const hostRoom = project.proposedLayers.rooms.find(
+        (r) => r.polygon && r.polygon.length >= 3 && pointInPolygon(centerPt, r.polygon),
+      );
+      dispatch({
+        type: "UPDATE_BATH_FIXTURE",
+        id: fixtureId,
+        patch: {
+          position: snapped.point,
+          roomId: hostRoom?.id ?? "",
+        },
+      });
+    },
+    [dispatch, project.proposedLayers.bathFixtures, project.proposedLayers.rooms, resolveSnap],
+  );
 
   const isSelectMode = activeTool === "select";
   const stageDraggable = activeTool === "pan" || isSpaceDown || isMiddlePanning;
@@ -841,6 +948,12 @@ export function BasementCanvas({
         scaleX={scale}
         scaleY={scale}
         draggable={stageDraggable}
+        dragButtons={[0, 1]}
+        onDragMove={(e) => {
+          if (e.target === e.currentTarget) {
+            setStagePos({ x: e.target.x(), y: e.target.y() });
+          }
+        }}
         onDragEnd={(e) => {
           if (e.target === e.currentTarget) {
             setStagePos({ x: e.target.x(), y: e.target.y() });
@@ -870,14 +983,15 @@ export function BasementCanvas({
           {project.existingConditions.foundationWalls.map((fw) => {
             const isSelected =
               selectedEntity?.kind === "foundation_wall" && selectedEntity.id === fw.id;
+            const isClosed = isClosedPolyline(fw.path);
             return (
               <Line
                 key={fw.id}
                 points={fw.path.flatMap((pt) => [toPx(pt.x), toPx(pt.y)])}
-                closed={fw.path.length >= 3}
+                closed={isClosed}
                 stroke={isSelected ? "#2563eb" : "#334155"}
                 strokeWidth={fw.thicknessIn * PX_PER_INCH}
-                fill={fw.path.length >= 3 ? "#f8fafc" : undefined}
+                fill={isClosed ? "#f8fafc" : undefined}
                 onClick={(e) => {
                   if (!isSelectMode) return;
                   e.cancelBubble = true;
@@ -1288,19 +1402,8 @@ export function BasementCanvas({
                 selectedEntity?.kind === "opening" && selectedEntity.id === opening.id
               }
               isInteractive={isSelectMode}
-              onSelect={(openingId) =>
-                dispatch({
-                  type: "SELECT_ENTITY",
-                  entity: { kind: "opening", id: openingId },
-                })
-              }
-              onMoveOffset={(openingId, nextOffsetEighths) =>
-                dispatch({
-                  type: "UPDATE_OPENING",
-                  id: openingId,
-                  patch: { offsetAlongWallEighths: nextOffsetEighths },
-                })
-              }
+              onSelect={handleSelectOpening}
+              onMoveOffset={handleMoveOpeningOffset}
             />
           ))}
 
@@ -1314,29 +1417,8 @@ export function BasementCanvas({
                 selectedEntity.id === fixture.id
               }
               isInteractive={isSelectMode}
-              onSelect={(fixtureId) =>
-                dispatch({
-                  type: "SELECT_ENTITY",
-                  entity: { kind: "bath_fixture", id: fixtureId },
-                })
-              }
-              onMoveEnd={(fixtureId, rawPoint) => {
-                const snapped = resolveSnap(rawPoint, false, null);
-                const hostRoom = project.proposedLayers.rooms.find(
-                  (r) =>
-                    r.polygon &&
-                    r.polygon.length >= 3 &&
-                    pointInPolygon(snapped.point, r.polygon),
-                );
-                dispatch({
-                  type: "UPDATE_BATH_FIXTURE",
-                  id: fixtureId,
-                  patch: {
-                    position: snapped.point,
-                    roomId: hostRoom?.id ?? "",
-                  },
-                });
-              }}
+              onSelect={handleSelectFixture}
+              onMoveEnd={handleMoveFixtureEnd}
             />
           ))}
         </Layer>
@@ -1474,6 +1556,61 @@ export function BasementCanvas({
             />
           )}
 
+          {project.existingConditions.structuralPosts.map((post) => {
+            if (!highlightSet.has(post.id)) return null;
+            const r = Math.max(4, (post.diameterIn / 2) * PX_PER_INCH * 2) + 5;
+            return (
+              <Circle
+                key={`err-post-${post.id}`}
+                x={toPx(post.position.x)}
+                y={toPx(post.position.y)}
+                radius={r}
+                stroke="#dc2626"
+                strokeWidth={2.5}
+                dash={[5, 3]}
+              />
+            );
+          })}
+
+          {project.existingConditions.utilities.plumbingStubOuts.map((stub) => {
+            if (!highlightSet.has(stub.id)) return null;
+            return (
+              <Circle
+                key={`err-stub-${stub.id}`}
+                x={toPx(stub.position.x)}
+                y={toPx(stub.position.y)}
+                radius={11}
+                stroke="#dc2626"
+                strokeWidth={2.5}
+                dash={[5, 3]}
+              />
+            );
+          })}
+
+          {project.existingConditions.windowBucks.map((buck) => {
+            if (!highlightSet.has(buck.id)) return null;
+            const pos = resolveWindowBuckPosition(
+              buck.wallId,
+              buck.offsetAlongWallIn,
+              project.existingConditions.foundationWalls,
+            );
+            if (!pos) return null;
+            const widthPx = buck.widthIn * PX_PER_INCH;
+            return (
+              <Group key={`err-wb-${buck.id}`} x={pos.x} y={pos.y} rotation={pos.angleDeg}>
+                <Rect
+                  x={-4}
+                  y={-9}
+                  width={widthPx + 8}
+                  height={18}
+                  stroke="#dc2626"
+                  strokeWidth={2.5}
+                  dash={[5, 3]}
+                />
+              </Group>
+            );
+          })}
+
           {/* Diagnostic ClearanceZone overlays from compliance findings */}
           {findings.map((finding, idx) => {
             if (!finding.clearanceZone) return null;
@@ -1499,10 +1636,15 @@ export function BasementCanvas({
                   ? "rgba(220, 38, 38, 0.28)"
                   : "rgba(220, 38, 38, 0.14)";
             return (
-              <Group key={`cz-${finding.ruleId}-${idx}`}>
+              <Group
+                key={`cz-${finding.ruleId}-${idx}`}
+                x={toPx(zone.x)}
+                y={toPx(zone.y)}
+                rotation={zone.rotationDeg ?? 0}
+              >
                 <Rect
-                  x={toPx(zone.x)}
-                  y={toPx(zone.y)}
+                  x={0}
+                  y={0}
                   width={toPx(zone.width)}
                   height={toPx(zone.height)}
                   fill={fill}
@@ -1511,8 +1653,8 @@ export function BasementCanvas({
                   dash={[6, 4]}
                 />
                 <Text
-                  x={toPx(zone.x) + 4}
-                  y={toPx(zone.y) + 4}
+                  x={4}
+                  y={4}
                   text={zone.label ?? finding.codeReference}
                   fontSize={10}
                   fontStyle="bold"

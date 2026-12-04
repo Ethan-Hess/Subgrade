@@ -1,7 +1,7 @@
+import { memo } from "react";
 import { Arc, Group, Line, Rect } from "react-konva";
 import type Konva from "konva";
 import {
-  eighthsToInches,
   projectOpeningOnWall,
   segmentLengthEighths,
   type EighthInches,
@@ -10,16 +10,7 @@ import {
   type Point2D,
   type WallOpening,
 } from "@subgrade/geometry";
-
-const PX_PER_INCH = 1.5;
-
-function toPx(eighths: EighthInches): number {
-  return eighthsToInches(eighths) * PX_PER_INCH;
-}
-
-function toEighths(px: number): number {
-  return (px / PX_PER_INCH) * 8;
-}
+import { PX_PER_INCH, resolveWallOffset, toEighths, toPx } from "./canvasUnits.js";
 
 interface HostSegmentGeometry {
   startPoint: Point2D;
@@ -45,37 +36,22 @@ export function resolveOpeningHostGeometry(
     };
   }
 
-  const foundation = foundationWalls.find((fw) => fw.id === opening.wallId);
-  if (!foundation || foundation.path.length < 2) {
+  const resolved = resolveWallOffset(
+    opening.wallId,
+    opening.offsetAlongWallEighths,
+    foundationWalls,
+  );
+  if (!resolved) {
     return null;
   }
 
-  let remaining = opening.offsetAlongWallEighths;
-  let baseOffsetEighths = 0;
-  const segCount =
-    foundation.path.length >= 3 ? foundation.path.length : foundation.path.length - 1;
-
-  for (let i = 0; i < segCount; i += 1) {
-    const a = foundation.path[i]!;
-    const b = foundation.path[(i + 1) % foundation.path.length]!;
-    const segLen = segmentLengthEighths(a, b);
-    if (segLen <= 0) continue;
-
-    if (remaining <= segLen || i === segCount - 1) {
-      return {
-        startPoint: a,
-        endPoint: b,
-        localOffsetEighths: Math.max(0, Math.min(segLen, remaining)),
-        thicknessIn: foundation.thicknessIn,
-        baseOffsetEighths,
-      };
-    }
-
-    remaining -= segLen;
-    baseOffsetEighths += segLen;
-  }
-
-  return null;
+  return {
+    startPoint: resolved.startPoint,
+    endPoint: resolved.endPoint,
+    localOffsetEighths: resolved.localOffsetEighths,
+    thicknessIn: resolved.thicknessIn,
+    baseOffsetEighths: resolved.baseOffsetEighths,
+  };
 }
 
 interface OpeningShapeProps {
@@ -89,7 +65,7 @@ interface OpeningShapeProps {
   onMoveOffset?: (openingId: string, nextOffsetEighths: EighthInches) => void;
 }
 
-export function OpeningShape({
+export const OpeningShape = memo(function OpeningShape({
   opening,
   framedWalls,
   foundationWalls,
@@ -281,4 +257,4 @@ export function OpeningShape({
       )}
     </Group>
   );
-}
+});
