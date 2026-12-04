@@ -256,7 +256,7 @@ describe("@subgrade/web editorReducer & command stack", () => {
     expect(state.snapStepEighths).toBe(COARSE_SNAP_EIGHTHS);
   });
 
-  it("resolves keyboard shortcuts and respects form input focus except Escape", () => {
+  it("resolves keyboard shortcuts and respects form input focus including Escape", () => {
     const baseEvent = {
       ctrlKey: false,
       metaKey: false,
@@ -317,10 +317,23 @@ describe("@subgrade/web editorReducer & command stack", () => {
       ).toEqual({ actions: [], preventDefault: false });
     }
 
-    // Escape still works inside form inputs and cancels draft / resets tool & selection
+    // Escape inside form inputs does not deselect entity or switch tool
+    for (const tagName of ["INPUT", "TEXTAREA", "SELECT"]) {
+      expect(
+        resolveKeyboardShortcut(
+          { ...baseEvent, key: "Escape", target: { tagName } },
+          { selectedEntity: { kind: "framed_wall", id: "w1" }, activeTool: "framed_wall" },
+        ),
+      ).toEqual({
+        actions: [],
+        preventDefault: false,
+      });
+    }
+
+    // Escape outside form inputs cancels draft and resets tool & selection
     expect(
       resolveKeyboardShortcut(
-        { ...baseEvent, key: "Escape", target: { tagName: "INPUT" } },
+        { ...baseEvent, key: "Escape", target: { tagName: "DIV" } },
         { selectedEntity: { kind: "framed_wall", id: "w1" }, activeTool: "framed_wall" },
       ),
     ).toEqual({
@@ -331,5 +344,163 @@ describe("@subgrade/web editorReducer & command stack", () => {
       cancelDraft: true,
       preventDefault: true,
     });
+  });
+
+  it("remaps selectedEntity when a framed wall splits and shares wall-graph commit across add/move/update", () => {
+    let state = createInitialEditorState(createEmptyProject());
+    state = dispatchAll(state, [
+      { type: "ADD_FRAMED_WALL", wall: makeWall("w1", 0, 0, 120, 0) },
+      { type: "ADD_FRAMED_WALL", wall: makeWall("w2", 120, 0, 120, 144) },
+      { type: "ADD_FRAMED_WALL", wall: makeWall("w3", 120, 144, 0, 144) },
+      { type: "ADD_FRAMED_WALL", wall: makeWall("w4", 0, 144, 0, 0) },
+      { type: "SELECT_ENTITY", entity: { kind: "framed_wall", id: "w1" } },
+    ]);
+
+    // Adding an intersecting wall splits w1 and remaps selection to w1__seg_0
+    state = editorReducer(state, {
+      type: "ADD_FRAMED_WALL",
+      wall: makeWall("w_mid", 60, 0, 60, 144),
+    });
+    expect(state.selectedEntity).toEqual({ kind: "framed_wall", id: "w1__seg_0" });
+    expect(state.present.proposedLayers.rooms).toHaveLength(2);
+
+    // Undo back to 4 walls, move w_mid via UPDATE_FRAMED_WALL endpoints to split w1
+    let updateState = createInitialEditorState(createEmptyProject());
+    updateState = dispatchAll(updateState, [
+      { type: "ADD_FRAMED_WALL", wall: makeWall("w1", 0, 0, 120, 0) },
+      { type: "ADD_FRAMED_WALL", wall: makeWall("w2", 120, 0, 120, 144) },
+      { type: "ADD_FRAMED_WALL", wall: makeWall("w3", 120, 144, 0, 144) },
+      { type: "ADD_FRAMED_WALL", wall: makeWall("w4", 0, 144, 0, 0) },
+      { type: "ADD_FRAMED_WALL", wall: makeWall("w_div", 60, 24, 60, 144) },
+      {
+        type: "UPDATE_FRAMED_WALL",
+        id: "w_div",
+        patch: { startPoint: { x: inchesToEighths(60), y: 0 } },
+      },
+    ]);
+    expect(updateState.present.proposedLayers.rooms).toHaveLength(2);
+
+    // MOVE_FRAMED_WALL_ENDPOINT zero-length guard
+    const beforeZeroMove = updateState;
+    updateState = editorReducer(updateState, {
+      type: "MOVE_FRAMED_WALL_ENDPOINT",
+      id: "w_div",
+      endpoint: "start",
+      point: { x: inchesToEighths(60), y: inchesToEighths(144) },
+    });
+    expect(updateState).toBe(beforeZeroMove);
+
+    // UPDATE_FRAMED_WALL zero-length guard
+    const beforeZeroUpdate = updateState;
+    updateState = editorReducer(updateState, {
+      type: "UPDATE_FRAMED_WALL",
+      id: "w_div",
+      patch: { startPoint: { x: inchesToEighths(60), y: inchesToEighths(144) } },
+    });
+    expect(updateState).toBe(beforeZeroUpdate);
+  });
+
+  it("prevents DELETE_ENTITY on rooms, skips no-op mutations, respects deltaDeg on openings, validates foundation paths, and reconciles rooms on LOAD_PROJECT", () => {
+    let state = createInitialEditorState(createEmptyProject());
+    state = dispatchAll(state, [
+      { type: "ADD_FRAMED_WALL", wall: makeWall("w1", 0, 0, 120, 0) },
+      { type: "ADD_FRAMED_WALL", wall: makeWall("w2", 120, 0, 120, 144) },
+      { type: "ADD_FRAMED_WALL", wall: makeWall("w3", 120, 144, 0, 144) },
+      { type: "ADD_FRAMED_WALL", wall: makeWall("w4", 0, 144, 0, 0) },
+    ]);
+    const roomId = state.present.proposedLayers.rooms[0]!.id;
+    const pastLenAfterRoom = state.past.length;
+
+    // DELETE_ENTITY on room is a no-op
+    state = editorReducer(state, {
+      type: "DELETE_ENTITY",
+      target: { kind: "room", id: roomId },
+    });
+    expect(state.present.proposedLayers.rooms).toHaveLength(1);
+    expect(state.past).toHaveLength(pastLenAfterRoom);
+
+    // No-op mutations do not pollute undo history
+    state = dispatchAll(state, [
+      {
+        type: "MOVE_FRAMED_WALL_ENDPOINT",
+        id: "w1",
+        endpoint: "start",
+        point: { x: 0, y: 0 },
+      },
+      {
+        type: "UPDATE_FRAMED_WALL",
+        id: "w1",
+        patch: { studSize: "2x4", startPoint: { x: 0, y: 0 } },
+      },
+      {
+        type: "UPDATE_METADATA",
+        patch: { name: "Editor Test" },
+      },
+    ]);
+    expect(state.past).toHaveLength(pastLenAfterRoom);
+
+    // ROTATE_SELECTED respects deltaDeg for opening entities
+    const door: WallOpening = {
+      id: "op_delta",
+      wallId: "w1",
+      kind: "interior_door",
+      offsetAlongWallEighths: inchesToEighths(24),
+      widthIn: 32,
+      heightIn: 80,
+      hingeSide: "left",
+      swingDirection: "inward",
+    };
+    state = dispatchAll(state, [
+      { type: "ADD_OPENING", opening: door },
+      { type: "SELECT_ENTITY", entity: { kind: "opening", id: "op_delta" } },
+      { type: "ROTATE_SELECTED", deltaDeg: 180 },
+    ]);
+    expect(state.present.proposedLayers.openings[0]).toMatchObject({
+      hingeSide: "right",
+      swingDirection: "outward",
+    });
+
+    // ADD_FOUNDATION_WALL rejects path.length < 2 and zero-length segments
+    const pastBeforeFw = state.past.length;
+    state = dispatchAll(state, [
+      {
+        type: "ADD_FOUNDATION_WALL",
+        wall: {
+          id: "fw_short",
+          path: [{ x: 0, y: 0 }],
+          thicknessIn: 8,
+          material: "cast_concrete",
+          slabToJoistHeightIn: 96,
+        },
+      },
+      {
+        type: "ADD_FOUNDATION_WALL",
+        wall: {
+          id: "fw_zero",
+          path: [
+            { x: 0, y: 0 },
+            { x: 0, y: 0 },
+          ],
+          thicknessIn: 8,
+          material: "cast_concrete",
+          slabToJoistHeightIn: 96,
+        },
+      },
+    ]);
+    expect(state.present.existingConditions.foundationWalls).toHaveLength(0);
+    expect(state.past).toHaveLength(pastBeforeFw);
+
+    // LOAD_PROJECT reconciles rooms
+    const rawProject = createEmptyProject();
+    rawProject.proposedLayers.framedWalls = [
+      makeWall("lw1", 0, 0, 120, 0),
+      makeWall("lw2", 120, 0, 120, 144),
+      makeWall("lw3", 120, 144, 0, 144),
+      makeWall("lw4", 0, 144, 0, 0),
+    ];
+    expect(rawProject.proposedLayers.rooms).toHaveLength(0);
+    state = editorReducer(state, { type: "LOAD_PROJECT", project: rawProject });
+    expect(state.present.proposedLayers.rooms).toHaveLength(1);
+    expect(state.present.proposedLayers.rooms[0]?.areaSqFt).toBe(120);
   });
 });

@@ -1,7 +1,7 @@
 # Subgrade Requirements Specification
 
-> **Status:** Active Specification (`M1` Completed → `M6` Full Lifecycle)
-> **Related Docs:** [PRD.md](./PRD.md) · [ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md)
+> **Status:** Active Specification (`M2` Completed → `M6` Full Lifecycle)
+> **Related Docs:** [PRD.md](./PRD.md) · [ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md) · [RULE_PACK_SDK.md](./RULE_PACK_SDK.md)
 
 ---
 
@@ -34,14 +34,14 @@
 
 | ID | Requirement | Acceptance Criteria | Target |
 | :--- | :--- | :--- | :--- |
-| `FR-CODE-01` | **Ceiling & Projection Heights (IRC R305.1)** | Flags `error` if habitable/bedroom/hallway finished height `< 84.0"` (`7'-0"`), bathroom/laundry `< 80.0"` (`6'-8"`), beam/HVAC soffit clearance `< 76.0"` (`6'-4"`), or shower `30"x30"` headroom `< 80.0"`. | `M0`–`M2` |
-| `FR-CODE-02` | **Bedroom Egress Windows & Wells (IRC R310)** | Every `bedroom` requires an egress window with net clear opening `>= 5.7 sq ft` (`820.8 sq in`), height `>= 24"`, width `>= 20"`, sill `<= 44"`, window well horizontal projection `>= 36"`, and permanent ladder/steps flagged when well depth `> 44"`. | `M2` |
-| `FR-CODE-03` | **Fireblocking (IRC R302.11)** | Flags `warning` on continuous framed walls `> 10.0 ft` and at furring-to-joist concealed space transitions requiring horizontal/vertical fireblocking. | `M0`–`M2` |
-| `FR-CODE-04` | **Smoke & CO Alarms (IRC R314 / R315)** | Validates `120V` hardwired battery-backed smoke alarm inside every bedroom and interconnected smoke + CO alarm outside bedroom suites/sleeping areas. | `M2` |
-| `FR-CODE-05` | **Electrical Spacing, GFCI/AFCI & Panel Clearance** | Validates max `12 ft` receptacle spacing (no wall point `> 6 ft` from outlet) on walls `>= 2 ft` wide, GFCI in bathrooms/wet/unfinished zones, AFCI in bedrooms/living spaces, and unobstructed `30"x36"` clearance in front of `mainElectricalPanel`. | `M2` |
-| `FR-CODE-06` | **Bathroom Ventilation & Fixture Clearances** | Requires `>= 50 CFM` exterior-vented fan when bathroom lacks an operable `>= 3 sq ft` window, plus `15"` toilet centerline and `21"` front fixture clearance checks. | `M0`–`M2` |
-| `FR-CODE-07` | **Interactive Canvas Diagnostics** | Clicking any finding in the compliance panel highlights and pans/zooms to the offending `entityIds` on the canvas with an inline code citation and URL. | `M2` |
-| `FR-CODE-08` | **Pluggable Multi-Jurisdiction Packs** | `RulePackRegistry` loads jurisdiction-specific rule packs (Utah baseline + state/municipal overrides in M6) without altering `@subgrade/geometry` or canvas code. | `M2`, `M6` |
+| `FR-CODE-01` | **Ceiling & Projection Heights (IRC R305.1)** | Flags `error` if habitable/bedroom/hallway finished height `< 84.0"` (`7'-0"`), bathroom/laundry `< 80.0"` (`6'-8"`), beam/HVAC soffit clearance `< 76.0"` (`6'-4"`), or shower `30"x30"` headroom `< 80.0"`. | `M0`–`M2` (`Done`) |
+| `FR-CODE-02` | **Bedroom Egress Windows & Wells (IRC R310)** | Every `bedroom` requires an egress window with net clear opening `>= 5.7 sq ft` (`820.8 sq in`), height `>= 24"`, width `>= 20"`, sill `<= 44"`, window well horizontal projection `>= 36"`, and permanent ladder/steps flagged when well depth `> 44"`. | `M2` (`Done`) |
+| `FR-CODE-03` | **Fireblocking (IRC R302.11)** | Flags `warning` on continuous framed walls `> 10.0 ft` and at furring-to-joist concealed space transitions requiring horizontal/vertical fireblocking. | `M0`–`M2` (`Done`) |
+| `FR-CODE-04` | **Smoke & CO Alarms (IRC R314 / R315)** | Validates `120V` hardwired battery-backed smoke alarm inside every bedroom and interconnected smoke + CO alarm outside bedroom suites/sleeping areas. | `M2` (`Done`) |
+| `FR-CODE-05` | **Electrical Spacing, GFCI/AFCI & Panel Clearance (NEC 110.26 / 210.52 / 210.8 / 210.12)** | Validates max `12 ft` receptacle spacing (`NEC 210.52`, no wall point `> 6 ft` from outlet) on walls `>= 2 ft` wide, GFCI (`NEC 210.8`) in bathrooms/wet/unfinished zones, AFCI (`NEC 210.12`) in bedrooms/living spaces, and unobstructed `30"x36"` `ClearanceZone` (`NEC 110.26`) in front of `mainElectricalPanel`. | `M2` (`Done`) |
+| `FR-CODE-06` | **Bathroom Ventilation & Fixture Clearances (M1505.4 / R303.3, IPC 405.3.1 / P2705.1)** | Requires `>= 50 CFM` exterior-vented fan when bathroom lacks an operable `>= 3 sq ft` window (`M1505.4 / R303.3`), plus `15"` toilet side centerline and `21"` front fixture `ClearanceZone` checks (`IPC 405.3.1 / P2705.1`). | `M0`–`M2` (`Done`) |
+| `FR-CODE-07` | **Interactive Canvas Diagnostics** | Clicking any finding in the compliance panel highlights and pans/zooms to the offending `entityIds` on the canvas, renders `ClearanceZone` overlays, and provides an inline code citation and URL. | `M2` (`Done`) |
+| `FR-CODE-08` | **Pluggable Multi-Jurisdiction Packs (`RulePackRegistry`)** | `RulePackRegistry` loads jurisdiction-specific `RulePack`s with `baseJurisdiction` inheritance and municipal suffix fallback (Utah baseline in `M2` + state/municipal overrides in `M6`) without altering `@subgrade/geometry` or canvas code. | `M2` (`Done`), `M6` |
 
 ### 2.3 Phased Material Takeoff, Optimization & Costing (`FR-TAKEOFF`)
 
@@ -65,7 +65,7 @@
 
 | ID | Requirement | Acceptance Criteria | Target |
 | :--- | :--- | :--- | :--- |
-| `FR-PLATFORM-01` | **Local-First Autosave & Portable Files** | Projects persist automatically to browser `IndexedDB` and export/import as schema-versioned `.subgrade.json` files with validation and automatic up-migration. | `M1` |
+| `FR-PLATFORM-01` | **Local-First Autosave & Portable Files** | Projects persist automatically to browser `IndexedDB` and export/import as schema-versioned `.subgrade.json` files with validation and automatic up-migration. | `M1` (`Done`) |
 | `FR-PLATFORM-02` | **Cloud Sync, Auth & Revision History** | Authenticated users can sync projects to cloud storage, restore prior snapshots, and share read-only review links with homeowners or plan reviewers. | `M5` |
 | `FR-FIELD-01` | **3D Read-Only Walkthrough Preview** | Projects the 2D `BasementProject` into a read-only WebGL 3D view showing soffits, beams, ceiling height drops, egress wells, and bath clearances. | `M6` |
 | `FR-FIELD-02` | **On-Site Construction & Inspection Tracker** | Mobile/tablet field mode lets users advance rooms across the 6 `ConstructionPhase` stages, attach jobsite photos/notes to walls/rooms, and check off rough-in/framing/final inspection items. | `M6` |

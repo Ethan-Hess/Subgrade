@@ -55,6 +55,10 @@ export function resolveKeyboardShortcut(
   event: KeyboardShortcutEventLike,
   context: KeyboardShortcutContext,
 ): ResolvedShortcutResult {
+  if (isFormInputTarget(event.target)) {
+    return { actions: [], preventDefault: false };
+  }
+
   const lowerKey = event.key.toLowerCase();
 
   if (event.key === "Escape") {
@@ -70,10 +74,6 @@ export function resolveKeyboardShortcut(
       cancelDraft: true,
       preventDefault: true,
     };
-  }
-
-  if (isFormInputTarget(event.target)) {
-    return { actions: [], preventDefault: false };
   }
 
   const hasPrimaryModifier = event.metaKey || event.ctrlKey;

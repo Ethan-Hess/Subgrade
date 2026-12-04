@@ -103,14 +103,64 @@ export function findEntityRefById(
   return null;
 }
 
-function parsePositiveNumber(value: string): number | null {
-  const num = Number(value);
-  return Number.isFinite(num) && num > 0 ? num : null;
+interface NumericInputProps {
+  id: string;
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  onCommit: (nextValue: number) => void;
 }
 
-function parseNonNegativeNumber(value: string): number | null {
-  const num = Number(value);
-  return Number.isFinite(num) && num >= 0 ? num : null;
+function NumericInput({
+  id,
+  value,
+  min = -Infinity,
+  max = Infinity,
+  step = 1,
+  onCommit,
+}: NumericInputProps) {
+  const [draft, setDraft] = useState(String(value));
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const commitDraft = () => {
+    const trimmed = draft.trim();
+    if (trimmed === "") {
+      setDraft(String(value));
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
+      setDraft(String(value));
+      return;
+    }
+    if (parsed !== value) {
+      onCommit(parsed);
+    }
+    setDraft(String(parsed));
+  };
+
+  return (
+    <input
+      id={id}
+      type="number"
+      min={Number.isFinite(min) ? min : undefined}
+      max={Number.isFinite(max) ? max : undefined}
+      step={step}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commitDraft}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commitDraft();
+        }
+      }}
+    />
+  );
 }
 
 export function PropertyInspector({
@@ -190,21 +240,17 @@ export function PropertyInspector({
 
             <div className="inspector-field">
               <label htmlFor="meta-ceiling">Default Ceiling (in)</label>
-              <input
+              <NumericInput
                 id="meta-ceiling"
-                type="number"
                 min={60}
                 step={1}
                 value={project.metadata.defaultCeilingHeightIn}
-                onChange={(e) => {
-                  const val = parsePositiveNumber(e.target.value);
-                  if (val !== null) {
-                    dispatch({
-                      type: "UPDATE_METADATA",
-                      patch: { defaultCeilingHeightIn: val },
-                    });
-                  }
-                }}
+                onCommit={(val) =>
+                  dispatch({
+                    type: "UPDATE_METADATA",
+                    patch: { defaultCeilingHeightIn: val },
+                  })
+                }
               />
             </div>
           </div>
@@ -349,22 +395,18 @@ export function PropertyInspector({
 
           <div className="inspector-field">
             <label htmlFor="wall-gap">Gap to Foundation (in)</label>
-            <input
+            <NumericInput
               id="wall-gap"
-              type="number"
               min={0}
               step={0.25}
               value={selectedWall.gapToFoundationIn}
-              onChange={(e) => {
-                const val = parseNonNegativeNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_FRAMED_WALL",
-                    id: selectedWall.id,
-                    patch: { gapToFoundationIn: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_FRAMED_WALL",
+                  id: selectedWall.id,
+                  patch: { gapToFoundationIn: val },
+                })
+              }
             />
           </div>
 
@@ -463,22 +505,18 @@ export function PropertyInspector({
 
           <div className="inspector-field">
             <label htmlFor="room-ceiling">Finished Ceiling Height (in)</label>
-            <input
+            <NumericInput
               id="room-ceiling"
-              type="number"
               min={60}
               step={1}
               value={room.finishedCeilingHeightIn}
-              onChange={(e) => {
-                const val = parsePositiveNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_ROOM",
-                    id: room.id,
-                    patch: { finishedCeilingHeightIn: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_ROOM",
+                  id: room.id,
+                  patch: { finishedCeilingHeightIn: val },
+                })
+              }
             />
           </div>
 
@@ -505,22 +543,18 @@ export function PropertyInspector({
 
           <div className="inspector-field">
             <label htmlFor="room-fan">Exhaust Fan (CFM)</label>
-            <input
+            <NumericInput
               id="room-fan"
-              type="number"
               min={0}
               step={10}
               value={room.hasExhaustFanCfm ?? 0}
-              onChange={(e) => {
-                const val = parseNonNegativeNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_ROOM",
-                    id: room.id,
-                    patch: { hasExhaustFanCfm: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_ROOM",
+                  id: room.id,
+                  patch: { hasExhaustFanCfm: val },
+                })
+              }
             />
           </div>
 
@@ -617,13 +651,38 @@ export function PropertyInspector({
             <select
               id="opening-kind"
               value={opening.kind}
-              onChange={(e) =>
+              onChange={(e) => {
+                const nextKind = e.target.value as WallOpeningKind;
+                const kindPatch =
+                  nextKind === "interior_door"
+                    ? {
+                        kind: nextKind,
+                        hingeSide: opening.hingeSide ?? ("left" as const),
+                        swingDirection: opening.swingDirection ?? ("inward" as const),
+                        isEgress: undefined,
+                        sillHeightIn: undefined,
+                      }
+                    : nextKind === "egress_window"
+                      ? {
+                          kind: nextKind,
+                          hingeSide: undefined,
+                          swingDirection: undefined,
+                          isEgress: opening.isEgress ?? true,
+                          sillHeightIn: opening.sillHeightIn ?? 42,
+                        }
+                      : {
+                          kind: nextKind,
+                          hingeSide: undefined,
+                          swingDirection: undefined,
+                          isEgress: undefined,
+                          sillHeightIn: undefined,
+                        };
                 dispatch({
                   type: "UPDATE_OPENING",
                   id: opening.id,
-                  patch: { kind: e.target.value as WallOpeningKind },
-                })
-              }
+                  patch: kindPatch,
+                });
+              }}
             >
               {OPENING_KINDS.map((kind) => (
                 <option key={kind} value={kind}>
@@ -635,64 +694,52 @@ export function PropertyInspector({
 
           <div className="inspector-field">
             <label htmlFor="opening-width">Width (in)</label>
-            <input
+            <NumericInput
               id="opening-width"
-              type="number"
               min={12}
               step={1}
               value={opening.widthIn}
-              onChange={(e) => {
-                const val = parsePositiveNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_OPENING",
-                    id: opening.id,
-                    patch: { widthIn: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_OPENING",
+                  id: opening.id,
+                  patch: { widthIn: val },
+                })
+              }
             />
           </div>
 
           <div className="inspector-field">
             <label htmlFor="opening-height">Height (in)</label>
-            <input
+            <NumericInput
               id="opening-height"
-              type="number"
               min={12}
               step={1}
               value={opening.heightIn}
-              onChange={(e) => {
-                const val = parsePositiveNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_OPENING",
-                    id: opening.id,
-                    patch: { heightIn: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_OPENING",
+                  id: opening.id,
+                  patch: { heightIn: val },
+                })
+              }
             />
           </div>
 
           <div className="inspector-field">
             <label htmlFor="opening-sill">Sill Height (in)</label>
-            <input
+            <NumericInput
               id="opening-sill"
-              type="number"
               min={0}
               step={1}
               value={opening.sillHeightIn ?? 0}
-              onChange={(e) => {
-                const val = parseNonNegativeNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_OPENING",
-                    id: opening.id,
-                    patch: { sillHeightIn: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_OPENING",
+                  id: opening.id,
+                  patch: { sillHeightIn: val },
+                })
+              }
             />
           </div>
 
@@ -787,43 +834,35 @@ export function PropertyInspector({
 
           <div className="inspector-field">
             <label htmlFor="fixture-width">Width (in)</label>
-            <input
+            <NumericInput
               id="fixture-width"
-              type="number"
               min={10}
               step={1}
               value={fixture.widthIn}
-              onChange={(e) => {
-                const val = parsePositiveNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_BATH_FIXTURE",
-                    id: fixture.id,
-                    patch: { widthIn: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_BATH_FIXTURE",
+                  id: fixture.id,
+                  patch: { widthIn: val },
+                })
+              }
             />
           </div>
 
           <div className="inspector-field">
             <label htmlFor="fixture-depth">Depth (in)</label>
-            <input
+            <NumericInput
               id="fixture-depth"
-              type="number"
               min={10}
               step={1}
               value={fixture.depthIn}
-              onChange={(e) => {
-                const val = parsePositiveNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_BATH_FIXTURE",
-                    id: fixture.id,
-                    patch: { depthIn: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_BATH_FIXTURE",
+                  id: fixture.id,
+                  patch: { depthIn: val },
+                })
+              }
             />
           </div>
 
@@ -913,42 +952,34 @@ export function PropertyInspector({
           </div>
           <div className="inspector-field">
             <label htmlFor="fw-thick">Thickness (in)</label>
-            <input
+            <NumericInput
               id="fw-thick"
-              type="number"
               min={4}
               step={1}
               value={fw.thicknessIn}
-              onChange={(e) => {
-                const val = parsePositiveNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_FOUNDATION_WALL",
-                    id: fw.id,
-                    patch: { thicknessIn: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_FOUNDATION_WALL",
+                  id: fw.id,
+                  patch: { thicknessIn: val },
+                })
+              }
             />
           </div>
           <div className="inspector-field">
             <label htmlFor="fw-height">Slab-to-Joist Height (in)</label>
-            <input
+            <NumericInput
               id="fw-height"
-              type="number"
               min={60}
               step={1}
               value={fw.slabToJoistHeightIn}
-              onChange={(e) => {
-                const val = parsePositiveNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_FOUNDATION_WALL",
-                    id: fw.id,
-                    patch: { slabToJoistHeightIn: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_FOUNDATION_WALL",
+                  id: fw.id,
+                  patch: { slabToJoistHeightIn: val },
+                })
+              }
             />
           </div>
         </div>
@@ -998,23 +1029,19 @@ export function PropertyInspector({
           </div>
           <div className="inspector-field">
             <label htmlFor="post-diam">Diameter (in)</label>
-            <input
+            <NumericInput
               id="post-diam"
-              type="number"
               min={2}
               step={0.5}
               value={post.diameterIn}
-              onChange={(e) => {
-                const val = parsePositiveNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_EXISTING_ENTITY",
-                    kind: "post",
-                    id: post.id,
-                    patch: { diameterIn: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_EXISTING_ENTITY",
+                  kind: "post",
+                  id: post.id,
+                  patch: { diameterIn: val },
+                })
+              }
             />
           </div>
         </div>
@@ -1045,44 +1072,36 @@ export function PropertyInspector({
         <div className="inspector-grid">
           <div className="inspector-field">
             <label htmlFor="proj-drop">Drop Depth (in)</label>
-            <input
+            <NumericInput
               id="proj-drop"
-              type="number"
               min={0}
               step={0.5}
               value={entity.dropDepthIn}
-              onChange={(e) => {
-                const val = parseNonNegativeNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_EXISTING_ENTITY",
-                    kind: entityKind,
-                    id: entity.id,
-                    patch: { dropDepthIn: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_EXISTING_ENTITY",
+                  kind: entityKind,
+                  id: entity.id,
+                  patch: { dropDepthIn: val },
+                })
+              }
             />
           </div>
           <div className="inspector-field">
             <label htmlFor="proj-width">Width (in)</label>
-            <input
+            <NumericInput
               id="proj-width"
-              type="number"
               min={2}
               step={0.5}
               value={entity.widthIn}
-              onChange={(e) => {
-                const val = parsePositiveNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_EXISTING_ENTITY",
-                    kind: entityKind,
-                    id: entity.id,
-                    patch: { widthIn: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_EXISTING_ENTITY",
+                  kind: entityKind,
+                  id: entity.id,
+                  patch: { widthIn: val },
+                })
+              }
             />
           </div>
         </div>
@@ -1109,44 +1128,36 @@ export function PropertyInspector({
         <div className="inspector-grid">
           <div className="inspector-field">
             <label htmlFor="ep-width">Panel Width (in)</label>
-            <input
+            <NumericInput
               id="ep-width"
-              type="number"
               min={8}
               step={0.5}
               value={ep.widthIn}
-              onChange={(e) => {
-                const val = parsePositiveNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_EXISTING_ENTITY",
-                    kind: "electrical_panel",
-                    id: ep.id,
-                    patch: { widthIn: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_EXISTING_ENTITY",
+                  kind: "electrical_panel",
+                  id: ep.id,
+                  patch: { widthIn: val },
+                })
+              }
             />
           </div>
           <div className="inspector-field">
             <label htmlFor="ep-clear">Clearance Depth (in)</label>
-            <input
+            <NumericInput
               id="ep-clear"
-              type="number"
               min={24}
               step={1}
               value={ep.requiredClearanceDepthIn}
-              onChange={(e) => {
-                const val = parsePositiveNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_EXISTING_ENTITY",
-                    kind: "electrical_panel",
-                    id: ep.id,
-                    patch: { requiredClearanceDepthIn: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_EXISTING_ENTITY",
+                  kind: "electrical_panel",
+                  id: ep.id,
+                  patch: { requiredClearanceDepthIn: val },
+                })
+              }
             />
           </div>
         </div>
@@ -1225,65 +1236,53 @@ export function PropertyInspector({
         <div className="inspector-grid">
           <div className="inspector-field">
             <label htmlFor="wb-width">Width (in)</label>
-            <input
+            <NumericInput
               id="wb-width"
-              type="number"
               min={12}
               step={1}
               value={buck.widthIn}
-              onChange={(e) => {
-                const val = parsePositiveNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_EXISTING_ENTITY",
-                    kind: "window_buck",
-                    id: buck.id,
-                    patch: { widthIn: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_EXISTING_ENTITY",
+                  kind: "window_buck",
+                  id: buck.id,
+                  patch: { widthIn: val },
+                })
+              }
             />
           </div>
           <div className="inspector-field">
             <label htmlFor="wb-height">Height (in)</label>
-            <input
+            <NumericInput
               id="wb-height"
-              type="number"
               min={12}
               step={1}
               value={buck.heightIn}
-              onChange={(e) => {
-                const val = parsePositiveNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_EXISTING_ENTITY",
-                    kind: "window_buck",
-                    id: buck.id,
-                    patch: { heightIn: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_EXISTING_ENTITY",
+                  kind: "window_buck",
+                  id: buck.id,
+                  patch: { heightIn: val },
+                })
+              }
             />
           </div>
           <div className="inspector-field">
             <label htmlFor="wb-sill">Sill Height Above Slab (in)</label>
-            <input
+            <NumericInput
               id="wb-sill"
-              type="number"
               min={0}
               step={1}
               value={buck.sillHeightAboveSlabIn}
-              onChange={(e) => {
-                const val = parseNonNegativeNumber(e.target.value);
-                if (val !== null) {
-                  dispatch({
-                    type: "UPDATE_EXISTING_ENTITY",
-                    kind: "window_buck",
-                    id: buck.id,
-                    patch: { sillHeightAboveSlabIn: val },
-                  });
-                }
-              }}
+              onCommit={(val) =>
+                dispatch({
+                  type: "UPDATE_EXISTING_ENTITY",
+                  kind: "window_buck",
+                  id: buck.id,
+                  patch: { sillHeightAboveSlabIn: val },
+                })
+              }
             />
           </div>
         </div>

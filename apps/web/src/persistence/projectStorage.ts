@@ -41,7 +41,27 @@ function openSubgradeDb(dbName: string): Promise<IDBDatabase> {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () =>
       reject(request.error ?? new Error("Failed to open IndexedDB"));
+    request.onblocked = () =>
+      reject(new Error("IndexedDB open request was blocked by another connection"));
   });
+}
+
+function selectMostRecentValidDocument(
+  rawDocs: readonly unknown[],
+): SubgradeDocument | null {
+  const validDocs: SubgradeDocument[] = [];
+  for (const raw of rawDocs) {
+    try {
+      validDocs.push(migrateDocument(raw));
+    } catch {
+      // Skip corrupt entries during fallback scan
+    }
+  }
+  if (validDocs.length === 0) {
+    return null;
+  }
+  validDocs.sort((a, b) => b.updatedAtIso.localeCompare(a.updatedAtIso));
+  return validDocs[0] ?? null;
 }
 
 function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
@@ -90,25 +110,24 @@ export function createIndexedDbStorageAdapter(
         )) as { key: string; value?: string } | undefined;
 
         const docsStore = tx.objectStore(DOCUMENTS_STORE);
-        let rawDoc: unknown = undefined;
+        let activeRaw: unknown = undefined;
 
         if (metaRecord?.value) {
-          rawDoc = await requestToPromise(docsStore.get(metaRecord.value));
+          activeRaw = await requestToPromise(docsStore.get(metaRecord.value));
         }
-        if (rawDoc === undefined) {
-          const allDocs = (await requestToPromise(docsStore.getAll())) as unknown[];
-          rawDoc = allDocs[0];
+        if (activeRaw !== undefined) {
+          try {
+            const migratedActive = migrateDocument(activeRaw);
+            await transactionDone(tx);
+            return migratedActive;
+          } catch {
+            // Active doc was corrupt; fall back to scanning all stored documents
+          }
         }
-        await transactionDone(tx);
 
-        if (rawDoc === undefined) {
-          return null;
-        }
-        try {
-          return migrateDocument(rawDoc);
-        } catch {
-          return null;
-        }
+        const allDocs = (await requestToPromise(docsStore.getAll())) as unknown[];
+        await transactionDone(tx);
+        return selectMostRecentValidDocument(allDocs);
       } finally {
         db.close();
       }
@@ -183,17 +202,15 @@ export function createMemoryStorageAdapter(
     },
 
     async loadActiveDocument(): Promise<SubgradeDocument | null> {
-      const raw =
-        (activeProjectId ? docs.get(activeProjectId) : undefined) ??
-        docs.values().next().value;
-      if (raw === undefined) {
-        return null;
+      const activeRaw = activeProjectId ? docs.get(activeProjectId) : undefined;
+      if (activeRaw !== undefined) {
+        try {
+          return migrateDocument(activeRaw);
+        } catch {
+          // Fall back to scanning all stored documents
+        }
       }
-      try {
-        return migrateDocument(raw);
-      } catch {
-        return null;
-      }
+      return selectMostRecentValidDocument(Array.from(docs.values()));
     },
 
     async listSavedProjects(): Promise<SavedProjectSummary[]> {

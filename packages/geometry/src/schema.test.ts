@@ -236,4 +236,101 @@ describe("@subgrade/geometry schema & migrations", () => {
       expect(futureResult.errors[0]).toContain("schemaVersion:");
     }
   });
+
+  it("rejects empty bathFixture.roomId, zero-length segments, and invalid updatedAtIso", () => {
+    const doc = createDocument(createValidProject(), "0.1.0");
+    const invalid = {
+      ...doc,
+      updatedAtIso: "not-an-iso-date",
+      project: {
+        ...doc.project,
+        existingConditions: {
+          ...doc.project.existingConditions,
+          foundationWalls: [
+            {
+              ...doc.project.existingConditions.foundationWalls[0],
+              path: [
+                { x: 0, y: 0 },
+                { x: 0, y: 0 },
+                { x: inchesToEighths(120), y: 0 },
+              ],
+            },
+          ],
+          structuralBeams: [
+            {
+              ...doc.project.existingConditions.structuralBeams[0],
+              path: [
+                { x: 10, y: 10 },
+                { x: 10, y: 10 },
+              ],
+            },
+          ],
+          hvacSoffits: [
+            {
+              id: "hs1",
+              path: [
+                { x: 20, y: 20 },
+                { x: 20, y: 20 },
+              ],
+              dropDepthIn: 8,
+              widthIn: 12,
+            },
+          ],
+        },
+        proposedLayers: {
+          ...doc.project.proposedLayers,
+          framedWalls: [
+            {
+              ...doc.project.proposedLayers.framedWalls[0],
+              startPoint: { x: 40, y: 40 },
+              endPoint: { x: 40, y: 40 },
+            },
+          ],
+          bathFixtures: [
+            {
+              ...doc.project.proposedLayers.bathFixtures[0],
+              roomId: "",
+            },
+          ],
+        },
+      },
+    };
+
+    const parsed = safeParseDocument(invalid);
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) {
+      expect(parsed.errors.some((e) => e.startsWith("updatedAtIso:"))).toBe(true);
+      expect(
+        parsed.errors.some((e) =>
+          e.startsWith("project.existingConditions.foundationWalls[0].path:"),
+        ),
+      ).toBe(true);
+      expect(
+        parsed.errors.some((e) =>
+          e.startsWith("project.existingConditions.structuralBeams[0].path:"),
+        ),
+      ).toBe(true);
+      expect(
+        parsed.errors.some((e) =>
+          e.startsWith("project.existingConditions.hvacSoffits[0].path:"),
+        ),
+      ).toBe(true);
+      expect(
+        parsed.errors.some((e) =>
+          e.startsWith("project.proposedLayers.framedWalls[0].endPoint:"),
+        ),
+      ).toBe(true);
+      expect(
+        parsed.errors.some((e) =>
+          e.startsWith("project.proposedLayers.bathFixtures[0].roomId:"),
+        ),
+      ).toBe(true);
+    }
+
+    const withOffset = safeParseDocument({
+      ...doc,
+      updatedAtIso: "2026-12-03T19:34:40-07:00",
+    });
+    expect(withOffset.ok).toBe(true);
+  });
 });

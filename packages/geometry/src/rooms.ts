@@ -1,11 +1,14 @@
 import { polygonAreaSqIn } from "./math.js";
 import {
+  isPointStrictlyOnCollinearSegment,
   isZeroLengthSegment,
+  pointsEqual,
   projectPointOntoSegment,
+  roundEighths,
   segmentIntersection,
   segmentLengthEighths,
 } from "./segments.js";
-import type { BasementProject, FramedWall, Point2D, Room } from "./types.js";
+import type { BasementProject, Point2D, Room } from "./types.js";
 import { EIGHTHS_PER_FOOT, inchesToEighths } from "./units.js";
 
 export interface DetectedRoomPolygon {
@@ -37,8 +40,10 @@ interface SolverEdge {
 interface InternalPolygon extends DetectedRoomPolygon {
   isFoundationOnly: boolean;
   isFurringOnly: boolean;
+  hasFurringBoundary: boolean;
   hasFurringAndFoundation: boolean;
   minDimensionIn: number;
+  grossAreaSqFt: number;
 }
 
 interface HalfEdge {
@@ -52,20 +57,8 @@ interface HalfEdge {
   outIdx: number;
 }
 
-function normalizeZero(value: number): number {
-  return value === 0 ? 0 : value;
-}
-
-function roundEighths(value: number): number {
-  return normalizeZero(Math.round(value));
-}
-
 function pointKey(pt: Point2D): string {
   return `${pt.x},${pt.y}`;
-}
-
-function pointsEqual(a: Point2D, b: Point2D): boolean {
-  return a.x === b.x && a.y === b.y;
 }
 
 function canonicalEdgeKey(a: Point2D, b: Point2D): string {
@@ -73,26 +66,6 @@ function canonicalEdgeKey(a: Point2D, b: Point2D): string {
   const minPt = aFirst ? a : b;
   const maxPt = aFirst ? b : a;
   return `${minPt.x},${minPt.y}|${maxPt.x},${maxPt.y}`;
-}
-
-function isPointStrictlyOnCollinearSegment(
-  pt: Point2D,
-  a: Point2D,
-  b: Point2D,
-): boolean {
-  const dX = b.x - a.x;
-  const dY = b.y - a.y;
-  const lenSq = dX * dX + dY * dY;
-  if (lenSq === 0) {
-    return false;
-  }
-  const rx = pt.x - a.x;
-  const ry = pt.y - a.y;
-  if (rx * dY - ry * dX !== 0) {
-    return false;
-  }
-  const dot = rx * dX + ry * dY;
-  return dot > 0 && dot < lenSq;
 }
 
 function signedDoubleAreaEighthsSq(vertices: readonly Point2D[]): number {
@@ -334,6 +307,18 @@ function buildSolverEdges(
       other: Point2D,
     ): Point2D => {
       if ((endpointCounts.get(pointKey(pt)) ?? 0) !== 1) {
+        return pt;
+      }
+
+      const liesOnExistingSegment =
+        foundationSegments.some(
+          (fSeg) =>
+            projectPointOntoSegment(pt, fSeg.start, fSeg.end).distanceEighths === 0,
+        ) ||
+        framedWalls.some((fw) =>
+          isPointStrictlyOnCollinearSegment(pt, fw.startPoint, fw.endPoint),
+        );
+      if (liesOnExistingSegment) {
         return pt;
       }
 
@@ -728,29 +713,74 @@ function extractMinimalPolygons(
       perimeterLf: totalEighths / EIGHTHS_PER_FOOT,
       isFoundationOnly,
       isFurringOnly,
+      hasFurringBoundary: sawFurring,
       hasFurringAndFoundation,
       minDimensionIn: minDimIn,
+      grossAreaSqFt: areaSqFt,
     });
   }
 
-  // If a standalone closed furring-wall shell sits directly inside a foundation-only
-  // outer loop and covers >= 75% of its area, keep only the inner finished shell.
-  const furringLoops = rawFaces.filter((f) => f.isFurringOnly);
+  const isFaceContainedIn = (
+    inner: InternalPolygon,
+    outer: InternalPolygon,
+  ): boolean => {
+    if (inner === outer || inner.grossAreaSqFt >= outer.grossAreaSqFt) {
+      return false;
+    }
+    return (
+      pointInPolygon(polygonCentroid(inner.polygon), outer.polygon) &&
+      inner.polygon.every((pt) => pointInPolygon(pt, outer.polygon))
+    );
+  };
+
+  // If interior rooms bounded by furring walls sit inside a foundation-only
+  // outer loop and cover >= 75% of its area, suppress the outer foundation shell.
   const filtered = rawFaces.filter((face) => {
-    if (!face.isFoundationOnly || furringLoops.length === 0) {
+    if (!face.isFoundationOnly) {
       return true;
     }
-    return !furringLoops.some((inner) => {
-      if (inner.areaSqFt >= face.areaSqFt) {
-        return false;
-      }
-      const ratio = inner.areaSqFt / face.areaSqFt;
-      if (ratio < 0.75) {
-        return false;
-      }
-      return pointInPolygon(polygonCentroid(inner.polygon), face.polygon);
-    });
+    const containedInterior = rawFaces.filter(
+      (inner) => !inner.isFoundationOnly && isFaceContainedIn(inner, face),
+    );
+    if (
+      containedInterior.length === 0 ||
+      !containedInterior.some((inner) => inner.hasFurringBoundary || inner.isFurringOnly)
+    ) {
+      return true;
+    }
+    const topLevelInterior = containedInterior.filter(
+      (inner) =>
+        !containedInterior.some((other) => isFaceContainedIn(inner, other)),
+    );
+    const coveredAreaSqFt = topLevelInterior.reduce(
+      (sum, inner) => sum + inner.grossAreaSqFt,
+      0,
+    );
+    return coveredAreaSqFt / face.grossAreaSqFt < 0.75;
   });
+
+  // Subtract contained CW island/hole polygon areas from their immediate
+  // enclosing CW room face.
+  for (const inner of filtered) {
+    let immediateParent: InternalPolygon | null = null;
+    for (const candidate of filtered) {
+      if (!isFaceContainedIn(inner, candidate)) {
+        continue;
+      }
+      if (
+        !immediateParent ||
+        candidate.grossAreaSqFt < immediateParent.grossAreaSqFt
+      ) {
+        immediateParent = candidate;
+      }
+    }
+    if (immediateParent) {
+      immediateParent.areaSqFt = Math.max(
+        0,
+        immediateParent.areaSqFt - inner.grossAreaSqFt,
+      );
+    }
+  }
 
   filtered.sort((a, b) => {
     const ca = polygonCentroid(a.polygon);
@@ -825,9 +855,34 @@ export function reconcileRooms(
   const detected = detectRoomPolygons(project, options);
   const existingRooms = project.proposedLayers.rooms;
 
-  const framedWallById = new Map<string, FramedWall>();
+  const wallSegmentsById = new Map<
+    string,
+    Array<{ start: Point2D; end: Point2D }>
+  >();
+  for (const fw of project.existingConditions.foundationWalls) {
+    const segs: Array<{ start: Point2D; end: Point2D }> = [];
+    for (let i = 0; i < fw.path.length - 1; i += 1) {
+      const start = fw.path[i]!;
+      const end = fw.path[i + 1]!;
+      if (!isZeroLengthSegment(start, end)) {
+        segs.push({ start, end });
+      }
+    }
+    if (fw.path.length >= 3) {
+      const last = fw.path[fw.path.length - 1]!;
+      const first = fw.path[0]!;
+      if (!isZeroLengthSegment(last, first)) {
+        segs.push({ start: last, end: first });
+      }
+    }
+    if (segs.length > 0) {
+      wallSegmentsById.set(fw.id, segs);
+    }
+  }
   for (const wall of project.proposedLayers.framedWalls) {
-    framedWallById.set(wall.id, wall);
+    wallSegmentsById.set(wall.id, [
+      { start: wall.startPoint, end: wall.endPoint },
+    ]);
   }
 
   interface MatchCandidate {
@@ -894,15 +949,17 @@ export function reconcileRooms(
       }
 
       const hasWallMidpointInside = existing.boundaryWallIds.some((wallId) => {
-        const wall = framedWallById.get(wallId);
-        if (!wall) {
+        const segments = wallSegmentsById.get(wallId);
+        if (!segments) {
           return false;
         }
-        const mid: Point2D = {
-          x: roundEighths((wall.startPoint.x + wall.endPoint.x) / 2),
-          y: roundEighths((wall.startPoint.y + wall.endPoint.y) / 2),
-        };
-        return pointInPolygon(mid, cycle.polygon);
+        return segments.some((seg) => {
+          const mid: Point2D = {
+            x: roundEighths((seg.start.x + seg.end.x) / 2),
+            y: roundEighths((seg.start.y + seg.end.y) / 2),
+          };
+          return pointInPolygon(mid, cycle.polygon);
+        });
       });
 
       if (hasWallMidpointInside) {

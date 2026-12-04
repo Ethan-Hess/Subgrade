@@ -31,18 +31,60 @@ export function useAutosave({
   const adapter = useMemo(() => storage ?? getDefaultStorageAdapter(), [storage]);
   const [status, setStatus] = useState<AutosaveStatus>("idle");
   const [lastSavedAtIso, setLastSavedAtIso] = useState<string | null>(null);
-  const hydratedRef = useRef(false);
-  const skipNextSaveRef = useRef(false);
+  const [hydrated, setHydrated] = useState(false);
 
-  // Hydrate from IndexedDB once on startup
+  const isMountedRef = useRef(true);
+  const saveSeqRef = useRef(0);
+  const skipNextSaveRef = useRef(false);
+  const initialPresentRef = useRef(present);
+  const hasLocalEditsRef = useRef(false);
+  const latestPresentRef = useRef(present);
+  const pendingTimerRef = useRef<number | null>(null);
+  const hasPendingSaveRef = useRef(false);
+
+  latestPresentRef.current = present;
+  if (!hydrated && present !== initialPresentRef.current) {
+    hasLocalEditsRef.current = true;
+  }
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const performSave = (projectToSave: BasementProject) => {
+    const seq = ++saveSeqRef.current;
+    const doc = createDocument(projectToSave);
+    void adapter
+      .saveDocument(doc)
+      .then(() => {
+        if (!isMountedRef.current || seq !== saveSeqRef.current) {
+          return;
+        }
+        setLastSavedAtIso(doc.updatedAtIso);
+        setStatus("saved");
+      })
+      .catch(() => {
+        if (!isMountedRef.current || seq !== saveSeqRef.current) {
+          return;
+        }
+        setStatus("error");
+      });
+  };
+
+  // Hydrate from IndexedDB once on startup without overwriting local edits
   useEffect(() => {
     let cancelled = false;
     adapter
       .loadActiveDocument()
       .then((doc) => {
-        if (cancelled) return;
-        hydratedRef.current = true;
-        if (doc) {
+        if (cancelled || !isMountedRef.current) {
+          return;
+        }
+        setHydrated(true);
+        if (doc && !hasLocalEditsRef.current) {
           const reconciled = {
             ...doc.project,
             proposedLayers: {
@@ -57,8 +99,8 @@ export function useAutosave({
         }
       })
       .catch(() => {
-        if (!cancelled) {
-          hydratedRef.current = true;
+        if (!cancelled && isMountedRef.current) {
+          setHydrated(true);
         }
       });
 
@@ -67,9 +109,35 @@ export function useAutosave({
     };
   }, [adapter, dispatch]);
 
+  // Flush pending debounced save on pagehide / beforeunload
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    const flushPendingSave = () => {
+      if (!hasPendingSaveRef.current) {
+        return;
+      }
+      if (pendingTimerRef.current !== null) {
+        window.clearTimeout(pendingTimerRef.current);
+        pendingTimerRef.current = null;
+      }
+      hasPendingSaveRef.current = false;
+      performSave(latestPresentRef.current);
+    };
+
+    window.addEventListener("pagehide", flushPendingSave);
+    window.addEventListener("beforeunload", flushPendingSave);
+    return () => {
+      window.removeEventListener("pagehide", flushPendingSave);
+      window.removeEventListener("beforeunload", flushPendingSave);
+    };
+  }, [adapter]);
+
   // Debounced autosave on state.present changes
   useEffect(() => {
-    if (!hydratedRef.current) {
+    if (!hydrated) {
       return;
     }
     if (skipNextSaveRef.current) {
@@ -78,21 +146,21 @@ export function useAutosave({
     }
 
     setStatus("saving");
+    hasPendingSaveRef.current = true;
     const timer = window.setTimeout(() => {
-      const doc = createDocument(present);
-      adapter
-        .saveDocument(doc)
-        .then(() => {
-          setLastSavedAtIso(doc.updatedAtIso);
-          setStatus("saved");
-        })
-        .catch(() => {
-          setStatus("error");
-        });
+      pendingTimerRef.current = null;
+      hasPendingSaveRef.current = false;
+      performSave(latestPresentRef.current);
     }, debounceMs);
+    pendingTimerRef.current = timer;
 
-    return () => window.clearTimeout(timer);
-  }, [adapter, debounceMs, present]);
+    return () => {
+      window.clearTimeout(timer);
+      if (pendingTimerRef.current === timer) {
+        pendingTimerRef.current = null;
+      }
+    };
+  }, [adapter, debounceMs, hydrated, present]);
 
   return { status, lastSavedAtIso };
 }

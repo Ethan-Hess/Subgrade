@@ -66,7 +66,7 @@ function build2500SqFtBenchmarkDocument() {
     const row = Math.floor(i / cols) % rows;
     bathFixtures.push({
       id: `bf_${i}`,
-      roomId: "",
+      roomId: `room_${row}_${col}`,
       type: i % 2 === 0 ? "toilet" : "vanity",
       position: {
         x: toEighths(col * cellWIn + 20 + (i % 3) * 18),

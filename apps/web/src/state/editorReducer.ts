@@ -169,6 +169,11 @@ function entityExists(project: BasementProject, ref: SelectedEntityRef): boolean
       );
     case "window_buck":
       return project.existingConditions.windowBucks.some((wb) => wb.id === ref.id);
+    default: {
+      const _exhaustive: never = ref.kind;
+      void _exhaustive;
+      return false;
+    }
   }
 }
 
@@ -210,6 +215,54 @@ function withReconciledRooms(project: BasementProject): BasementProject {
   };
 }
 
+function valuesEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) {
+    return true;
+  }
+  if (typeof a !== typeof b || a === null || b === null) {
+    return false;
+  }
+  if (typeof a !== "object") {
+    return false;
+  }
+  if (Array.isArray(a) !== Array.isArray(b)) {
+    return false;
+  }
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) {
+      return false;
+    }
+    return a.every((item, idx) => valuesEqual(item, b[idx]));
+  }
+  const objA = a as Record<string, unknown>;
+  const objB = b as Record<string, unknown>;
+  const keysA = Object.keys(objA);
+  const keysB = Object.keys(objB);
+  if (keysA.length !== keysB.length) {
+    return false;
+  }
+  return keysA.every(
+    (key) =>
+      Object.prototype.hasOwnProperty.call(objB, key) &&
+      valuesEqual(objA[key], objB[key]),
+  );
+}
+
+function hasPatchChanges<T extends object>(
+  item: T,
+  patch: Partial<T>,
+): boolean {
+  for (const key of Object.keys(patch) as Array<keyof T>) {
+    if (patch[key] === undefined && !(key in item)) {
+      continue;
+    }
+    if (!valuesEqual(item[key], patch[key])) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function updateItemById<T extends { id: string }>(
   items: readonly T[],
   id: string,
@@ -220,13 +273,81 @@ function updateItemById<T extends { id: string }>(
     if (item.id !== id) {
       return item;
     }
+    if (!hasPatchChanges(item, patch as Partial<T>)) {
+      return item;
+    }
     updated = true;
     return { ...item, ...patch };
   });
   return { items: next, updated };
 }
 
-function rotateDoorOrientation(opening: WallOpening): WallOpening {
+function hasValidFoundationPath(path: readonly Point2D[]): boolean {
+  if (path.length < 2) {
+    return false;
+  }
+  for (let i = 0; i < path.length - 1; i += 1) {
+    const a = path[i]!;
+    const b = path[i + 1]!;
+    if (a.x === b.x && a.y === b.y) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function remapSelectionAfterWallSplit(
+  selected: SelectedEntityRef,
+  nextWalls: readonly FramedWall[],
+): SelectedEntityRef {
+  if (!selected || selected.kind !== "framed_wall") {
+    return selected;
+  }
+  if (nextWalls.some((w) => w.id === selected.id)) {
+    return selected;
+  }
+  const childPrefix = `${selected.id}__seg_`;
+  const firstChild =
+    nextWalls.find((w) => w.id === `${selected.id}__seg_0`) ??
+    nextWalls.find((w) => w.id.startsWith(childPrefix));
+  return firstChild ? { kind: "framed_wall", id: firstChild.id } : null;
+}
+
+function commitWallGraphChange(
+  state: EditorState,
+  baseWalls: readonly FramedWall[],
+  incomingWall: FramedWall,
+): EditorState {
+  if (
+    incomingWall.startPoint.x === incomingWall.endPoint.x &&
+    incomingWall.startPoint.y === incomingWall.endPoint.y
+  ) {
+    return state;
+  }
+
+  const prevWalls = state.present.proposedLayers.framedWalls;
+  const nextWalls = splitWallsAtIntersections(baseWalls, incomingWall);
+  const nextOpenings = reconcileOpeningsAfterWallSplit(
+    state.present.proposedLayers.openings,
+    prevWalls,
+    nextWalls,
+  );
+  const nextProject = withReconciledRooms({
+    ...state.present,
+    proposedLayers: {
+      ...state.present.proposedLayers,
+      framedWalls: nextWalls,
+      openings: nextOpenings,
+    },
+  });
+  const nextSelection = remapSelectionAfterWallSplit(state.selectedEntity, nextWalls);
+  return commitMutation(state, nextProject, nextSelection);
+}
+
+function rotateDoorOrientation(
+  opening: WallOpening,
+  deltaDeg: 90 | 180 | 270 = 90,
+): WallOpening {
   if (opening.kind !== "interior_door") {
     return opening;
   }
@@ -244,7 +365,8 @@ function rotateDoorOrientation(opening: WallOpening): WallOpening {
   const idx = cycle.findIndex(
     (entry) => entry.hingeSide === hinge && entry.swingDirection === swing,
   );
-  const next = cycle[(idx + 1) % cycle.length]!;
+  const steps = Math.round(deltaDeg / 90);
+  const next = cycle[(idx + steps) % cycle.length]!;
   return {
     ...opening,
     hingeSide: next.hingeSide,
@@ -296,17 +418,8 @@ function deleteEntityFromProject(
       });
     }
     case "room": {
-      const nextRooms = project.proposedLayers.rooms.filter((r) => r.id !== target.id);
-      if (nextRooms.length === project.proposedLayers.rooms.length) {
-        return null;
-      }
-      return {
-        ...project,
-        proposedLayers: {
-          ...project.proposedLayers,
-          rooms: nextRooms,
-        },
-      };
+      // Rooms are derived from closed wall polygons and cannot be manually deleted.
+      return null;
     }
     case "opening": {
       const nextOpenings = project.proposedLayers.openings.filter(
@@ -434,6 +547,11 @@ function deleteEntityFromProject(
         },
       };
     }
+    default: {
+      const _exhaustive: never = target.kind;
+      void _exhaustive;
+      return null;
+    }
   }
 }
 
@@ -502,49 +620,44 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return {
         ...state,
         past: [],
-        present: action.project,
+        present: withReconciledRooms(action.project),
         future: [],
         selectedEntity: null,
       };
 
-    case "ADD_FRAMED_WALL": {
-      if (
-        action.wall.startPoint.x === action.wall.endPoint.x &&
-        action.wall.startPoint.y === action.wall.endPoint.y
-      ) {
-        return state;
-      }
-      const prevWalls = state.present.proposedLayers.framedWalls;
-      const nextWalls = splitWallsAtIntersections(prevWalls, action.wall);
-      const nextOpenings = reconcileOpeningsAfterWallSplit(
-        state.present.proposedLayers.openings,
-        prevWalls,
-        nextWalls,
+    case "ADD_FRAMED_WALL":
+      return commitWallGraphChange(
+        state,
+        state.present.proposedLayers.framedWalls,
+        action.wall,
       );
-      const nextProject = withReconciledRooms({
-        ...state.present,
-        proposedLayers: {
-          ...state.present.proposedLayers,
-          framedWalls: nextWalls,
-          openings: nextOpenings,
-        },
-      });
-      return commitMutation(state, nextProject);
-    }
 
     case "UPDATE_FRAMED_WALL": {
-      const { items, updated } = updateItemById(
-        state.present.proposedLayers.framedWalls,
-        action.id,
-        action.patch,
+      const targetWall = state.present.proposedLayers.framedWalls.find(
+        (w) => w.id === action.id,
       );
-      if (!updated) {
+      if (!targetWall || !hasPatchChanges(targetWall, action.patch)) {
         return state;
       }
-      const geometryChanged =
-        action.patch.startPoint !== undefined ||
-        action.patch.endPoint !== undefined ||
-        action.patch.isFurringWall !== undefined;
+
+      const updatedWall: FramedWall = { ...targetWall, ...action.patch };
+      const endpointsChanged =
+        !valuesEqual(targetWall.startPoint, updatedWall.startPoint) ||
+        !valuesEqual(targetWall.endPoint, updatedWall.endPoint);
+
+      if (endpointsChanged) {
+        const otherWalls = state.present.proposedLayers.framedWalls.filter(
+          (w) => w.id !== action.id,
+        );
+        return commitWallGraphChange(state, otherWalls, updatedWall);
+      }
+
+      const items = state.present.proposedLayers.framedWalls.map((w) =>
+        w.id === action.id ? updatedWall : w,
+      );
+      const furringChanged =
+        action.patch.isFurringWall !== undefined &&
+        action.patch.isFurringWall !== targetWall.isFurringWall;
       const updatedProject: BasementProject = {
         ...state.present,
         proposedLayers: {
@@ -554,7 +667,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       };
       return commitMutation(
         state,
-        geometryChanged ? withReconciledRooms(updatedProject) : updatedProject,
+        furringChanged ? withReconciledRooms(updatedProject) : updatedProject,
       );
     }
 
@@ -566,36 +679,21 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         return state;
       }
 
+      const currentPoint =
+        action.endpoint === "start" ? targetWall.startPoint : targetWall.endPoint;
+      if (currentPoint.x === action.point.x && currentPoint.y === action.point.y) {
+        return state;
+      }
+
       const movedWall: FramedWall =
         action.endpoint === "start"
           ? { ...targetWall, startPoint: { ...action.point } }
           : { ...targetWall, endPoint: { ...action.point } };
 
-      if (
-        movedWall.startPoint.x === movedWall.endPoint.x &&
-        movedWall.startPoint.y === movedWall.endPoint.y
-      ) {
-        return state;
-      }
-
       const otherWalls = state.present.proposedLayers.framedWalls.filter(
         (w) => w.id !== action.id,
       );
-      const nextWalls = splitWallsAtIntersections(otherWalls, movedWall);
-      const nextOpenings = reconcileOpeningsAfterWallSplit(
-        state.present.proposedLayers.openings,
-        state.present.proposedLayers.framedWalls,
-        nextWalls,
-      );
-      const nextProject = withReconciledRooms({
-        ...state.present,
-        proposedLayers: {
-          ...state.present.proposedLayers,
-          framedWalls: nextWalls,
-          openings: nextOpenings,
-        },
-      });
-      return commitMutation(state, nextProject);
+      return commitWallGraphChange(state, otherWalls, movedWall);
     }
 
     case "DELETE_ENTITY": {
@@ -617,6 +715,9 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     }
 
     case "ADD_FOUNDATION_WALL": {
+      if (!hasValidFoundationPath(action.wall.path)) {
+        return state;
+      }
       const nextProject = withReconciledRooms({
         ...state.present,
         existingConditions: {
@@ -631,6 +732,12 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     }
 
     case "UPDATE_FOUNDATION_WALL": {
+      if (
+        action.patch.path !== undefined &&
+        !hasValidFoundationPath(action.patch.path)
+      ) {
+        return state;
+      }
       const { items, updated } = updateItemById(
         state.present.existingConditions.foundationWalls,
         action.id,
@@ -744,8 +851,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
           if (opening.id !== targetId) {
             return opening;
           }
-          const rotated = rotateDoorOrientation(opening);
-          if (rotated !== opening) {
+          const rotated = rotateDoorOrientation(opening, delta);
+          if (!valuesEqual(rotated, opening)) {
             changed = true;
           }
           return rotated;
@@ -799,6 +906,14 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       });
 
     case "SET_ELECTRICAL_PANEL":
+      if (
+        valuesEqual(
+          state.present.existingConditions.utilities.mainElectricalPanel,
+          action.panel,
+        )
+      ) {
+        return state;
+      }
       return commitMutation(state, {
         ...state.present,
         existingConditions: {
@@ -887,6 +1002,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         case "electrical_panel": {
           const current = state.present.existingConditions.utilities.mainElectricalPanel;
           if (!current || current.id !== action.id) return state;
+          if (!hasPatchChanges(current, action.patch)) return state;
           return commitMutation(state, {
             ...state.present,
             existingConditions: {
@@ -931,8 +1047,12 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
             },
           });
         }
+        default: {
+          const _exhaustive: never = action;
+          void _exhaustive;
+          return state;
+        }
       }
-      return state;
     }
 
     case "UPDATE_ROOM": {
@@ -954,6 +1074,9 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     }
 
     case "UPDATE_METADATA":
+      if (!hasPatchChanges(state.present.metadata, action.patch)) {
+        return state;
+      }
       return commitMutation(state, {
         ...state.present,
         metadata: {
@@ -961,5 +1084,11 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
           ...action.patch,
         },
       });
+
+    default: {
+      const _exhaustive: never = action;
+      void _exhaustive;
+      return state;
+    }
   }
 }

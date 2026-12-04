@@ -1,7 +1,7 @@
 # Subgrade Product & Engineering Roadmap
 
-> **Status:** Active Execution Roadmap (`M1` Completed → `M6` Full Lifecycle)
-> **Related Docs:** [PRD.md](./PRD.md) · [ARCHITECTURE.md](./ARCHITECTURE.md) · [REQUIREMENTS.md](./REQUIREMENTS.md)
+> **Status:** Active Execution Roadmap (`M2` Completed → `M6` Full Lifecycle)
+> **Related Docs:** [PRD.md](./PRD.md) · [ARCHITECTURE.md](./ARCHITECTURE.md) · [REQUIREMENTS.md](./REQUIREMENTS.md) · [RULE_PACK_SDK.md](./RULE_PACK_SDK.md)
 
 ---
 
@@ -12,7 +12,7 @@ Subgrade evolves through seven sequenced milestones (`M0`–`M6`), taking the ap
 ```mermaid
 flowchart LR
     M0["M0: Core Scaffold (Done)"] --> M1["M1: Interactive 2D CAD & Persistence (Done)"]
-    M1 --> M2["M2: Full Utah 2021 IRC Rule Engine"]
+    M1 --> M2["M2: Full Utah 2021 IRC Rule Engine (Done)"]
     M1 --> M3["M3: Phased Takeoff & Cut Optimizer"]
     M2 --> M4["M4: Permit Vector PDF Export (v1.0 GA)"]
     M3 --> M4
@@ -56,20 +56,22 @@ flowchart LR
 
 ---
 
-### Milestone 2 — Complete 2021 Utah IRC Rule Engine & Live Diagnostics
+### Milestone 2 — Complete 2021 Utah IRC Rule Engine & Live Diagnostics (`Completed`)
 
 * **Goal:** Deliver complete automated code compliance coverage for Utah residential basement finishes with interactive visual diagnostics.
 * **Target Requirements:** `FR-CODE-01` through `FR-CODE-08`, `NFR-PERF-01`, `NFR-A11Y-01`.
 * **Key Deliverables:**
-  1. **Spatial AST Indexing (`@subgrade/rule-engine`):** Precompute room polygons, door/window/wall mappings, and 2D clearance rectangles inside `buildSceneGraphAST`.
+  1. **Spatial AST Indexing & Registry (`@subgrade/rule-engine`):** Single-pass `buildSceneGraphAST` precomputing room polygons, wall lengths, door/window/buck/fixture maps, `panelClearanceBox`, and 2D `ClearanceZone` geometry helpers, paired with `RulePackRegistry` (exact match, `baseJurisdiction` inheritance, and municipal suffix fallback).
   2. **Full 2021 Utah IRC + NEC Rule Suite:**
-     * `R305.1`: Shower `30"x30"` `@ 80"` headroom clearance + existing beam/soffit checks.
+     * `R305.1`: Habitable (`84"`), bathroom/laundry (`80"`), shower `30"x30"` `@ 80"` headroom clearance + existing beam/soffit (`76"`) checks.
      * `R310`: Bedroom egress window clear area (`>= 5.7 sq ft`), min width (`20"`), min height (`24"`), max sill (`44"`), window well projection (`>= 36"`), and ladder/step trigger (`> 44"` depth).
+     * `R302.11`: Fireblocking on continuous framed walls `> 10.0 ft` and furring-to-joist transitions.
      * `R314 / R315`: Smoke alarm inside each bedroom + interconnected smoke/CO outside bedroom suites.
-     * `NEC / Electrical`: Max `12 ft` receptacle spacing (`>= 2 ft` walls), GFCI (bath/wet/unfinished) & AFCI (bedrooms/living), and `30"x36"` unobstructed `ElectricalPanel` clearance.
-     * `Bath Clearances`: `15"` toilet side centerline and `21"` front fixture clearance envelopes.
-  3. **Canvas Compliance UX (`@subgrade/web`):** Highlight violating entities (`entityIds`) on hover/click, render semi-transparent clearance zone violations, and link directly to official code references.
-  4. **Contributor Rule-Pack SDK:** Documented rule authoring template and pass/fail fixture harness for municipal extensions.
+     * `NEC 110.26 / 210.52 / 210.8 / 210.12`: Max `12 ft` receptacle spacing (`>= 2 ft` walls), GFCI (bath/wet/unfinished) & AFCI (bedrooms/living), and `30"x36"` unobstructed `ElectricalPanel` `ClearanceZone`.
+     * `M1505.4 / R303.3`: Bathroom mechanical ventilation (`>= 50 CFM` exterior-vented fan when lacking an operable window).
+     * `IPC 405.3.1 / P2705.1`: `15"` toilet side centerline and `21"` front fixture `ClearanceZone` envelopes.
+  3. **Canvas Compliance UX (`@subgrade/web`):** Highlight violating entities (`entityIds`) on hover/click, render semi-transparent `ClearanceZone` overlays on Layer 4, and link directly to official code references.
+  4. **Contributor Rule-Pack SDK ([RULE_PACK_SDK.md](./RULE_PACK_SDK.md)):** Documented `RuleDefinition` / `RulePack` contract, `SceneGraphAST` indexes, `RulePackRegistry`, `UTAH_IRC_2021_THRESHOLDS`, and mandatory pass/fail Vitest fixture harness.
 * **Dependencies:** `M1` (`WallOpening`, room polygons, fixture positions).
 * **Exit Criteria (Verification Gates):**
   * 100% of Utah IRC rules have both passing and failing unit test fixtures in `@subgrade/rule-engine`.

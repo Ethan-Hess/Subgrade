@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isZeroLengthSegment } from "./segments.js";
 import {
   CURRENT_SCHEMA_VERSION,
   type BasementProject,
@@ -25,6 +26,7 @@ import {
 } from "./types.js";
 
 const nonEmptyStringSchema = z.string().min(1);
+const isoDatetimeSchema = z.string().datetime({ offset: true });
 const eighthInchesSchema = z.number().int();
 const positiveFiniteSchema = z.number().finite().positive();
 const nonNegativeFiniteSchema = z.number().finite().nonnegative();
@@ -43,13 +45,28 @@ export const point2DSchema = z.object({
   y: eighthInchesSchema,
 }) satisfies z.ZodType<Point2D>;
 
-export const foundationWallSchema = z.object({
-  id: nonEmptyStringSchema,
-  path: z.array(point2DSchema).min(2),
-  thicknessIn: positiveFiniteSchema,
-  material: z.enum(["cast_concrete", "cmu_block"]),
-  slabToJoistHeightIn: positiveFiniteSchema,
-}) satisfies z.ZodType<FoundationWall>;
+export const foundationWallSchema = z
+  .object({
+    id: nonEmptyStringSchema,
+    path: z.array(point2DSchema).min(2),
+    thicknessIn: positiveFiniteSchema,
+    material: z.enum(["cast_concrete", "cmu_block"]),
+    slabToJoistHeightIn: positiveFiniteSchema,
+  })
+  .refine(
+    (wall) => {
+      for (let i = 0; i < wall.path.length - 1; i += 1) {
+        if (isZeroLengthSegment(wall.path[i]!, wall.path[i + 1]!)) {
+          return false;
+        }
+      }
+      return true;
+    },
+    {
+      message: "Foundation wall segments must have non-zero length",
+      path: ["path"],
+    },
+  ) satisfies z.ZodType<FoundationWall>;
 
 export const structuralPostSchema = z.object({
   id: nonEmptyStringSchema,
@@ -58,19 +75,29 @@ export const structuralPostSchema = z.object({
   diameterIn: positiveFiniteSchema,
 }) satisfies z.ZodType<StructuralPost>;
 
-export const structuralBeamSchema = z.object({
-  id: nonEmptyStringSchema,
-  path: z.tuple([point2DSchema, point2DSchema]),
-  dropDepthIn: nonNegativeFiniteSchema,
-  widthIn: positiveFiniteSchema,
-}) satisfies z.ZodType<StructuralBeam>;
+export const structuralBeamSchema = z
+  .object({
+    id: nonEmptyStringSchema,
+    path: z.tuple([point2DSchema, point2DSchema]),
+    dropDepthIn: nonNegativeFiniteSchema,
+    widthIn: positiveFiniteSchema,
+  })
+  .refine((beam) => !isZeroLengthSegment(beam.path[0], beam.path[1]), {
+    message: "Structural beam must have non-zero length",
+    path: ["path"],
+  }) satisfies z.ZodType<StructuralBeam>;
 
-export const hvacSoffitSchema = z.object({
-  id: nonEmptyStringSchema,
-  path: z.tuple([point2DSchema, point2DSchema]),
-  dropDepthIn: nonNegativeFiniteSchema,
-  widthIn: positiveFiniteSchema,
-}) satisfies z.ZodType<HvacSoffit>;
+export const hvacSoffitSchema = z
+  .object({
+    id: nonEmptyStringSchema,
+    path: z.tuple([point2DSchema, point2DSchema]),
+    dropDepthIn: nonNegativeFiniteSchema,
+    widthIn: positiveFiniteSchema,
+  })
+  .refine((soffit) => !isZeroLengthSegment(soffit.path[0], soffit.path[1]), {
+    message: "HVAC soffit must have non-zero length",
+    path: ["path"],
+  }) satisfies z.ZodType<HvacSoffit>;
 
 export const electricalPanelSchema = z.object({
   id: nonEmptyStringSchema,
@@ -109,16 +136,21 @@ export const existingConditionsSchema = z.object({
   windowBucks: z.array(windowBuckSchema),
 }) satisfies z.ZodType<ExistingConditions>;
 
-export const framedWallSchema = z.object({
-  id: nonEmptyStringSchema,
-  startPoint: point2DSchema,
-  endPoint: point2DSchema,
-  studSize: z.enum(["2x4", "2x6"]),
-  studSpacingIn: z.union([z.literal(16), z.literal(24)]),
-  isFurringWall: z.boolean(),
-  gapToFoundationIn: nonNegativeFiniteSchema,
-  phase: constructionPhaseSchema,
-}) satisfies z.ZodType<FramedWall>;
+export const framedWallSchema = z
+  .object({
+    id: nonEmptyStringSchema,
+    startPoint: point2DSchema,
+    endPoint: point2DSchema,
+    studSize: z.enum(["2x4", "2x6"]),
+    studSpacingIn: z.union([z.literal(16), z.literal(24)]),
+    isFurringWall: z.boolean(),
+    gapToFoundationIn: nonNegativeFiniteSchema,
+    phase: constructionPhaseSchema,
+  })
+  .refine((wall) => !isZeroLengthSegment(wall.startPoint, wall.endPoint), {
+    message: "Framed wall must have non-zero length",
+    path: ["endPoint"],
+  }) satisfies z.ZodType<FramedWall>;
 
 export const wallOpeningKindSchema = z.enum([
   "interior_door",
@@ -175,7 +207,7 @@ export const bathFixtureTypeSchema = z.enum([
 
 export const bathFixtureSchema = z.object({
   id: nonEmptyStringSchema,
-  roomId: z.string(),
+  roomId: nonEmptyStringSchema,
   type: bathFixtureTypeSchema,
   position: point2DSchema,
   widthIn: positiveFiniteSchema,
@@ -207,7 +239,7 @@ export const basementProjectSchema = z.object({
 export const subgradeDocumentSchema = z.object({
   schemaVersion: z.literal(CURRENT_SCHEMA_VERSION),
   appVersion: nonEmptyStringSchema,
-  updatedAtIso: nonEmptyStringSchema,
+  updatedAtIso: isoDatetimeSchema,
   project: basementProjectSchema,
 }) satisfies z.ZodType<SubgradeDocument>;
 
@@ -226,7 +258,7 @@ const basementProjectV0Schema = z.object({
 const subgradeDocumentV0Schema = z.object({
   schemaVersion: z.literal(0),
   appVersion: nonEmptyStringSchema.optional(),
-  updatedAtIso: nonEmptyStringSchema.optional(),
+  updatedAtIso: isoDatetimeSchema.optional(),
   project: basementProjectV0Schema,
 });
 

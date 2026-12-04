@@ -491,4 +491,59 @@ describe("@subgrade/geometry segments & snapping", () => {
       projectOpeningOnWall(wStart, { x: inchesToEighths(24), y: 0 }, { x: 80, y: 0 }, 32),
     ).toBe(0);
   });
+
+  it("reconciles openings on a dropped collinear duplicate child to the surviving collinear wall", () => {
+    const existingWall = makeWall("w_existing", { x: 0, y: 0 }, { x: inchesToEighths(120), y: 0 });
+    const prevWall = makeWall("w_split", { x: 0, y: 0 }, { x: inchesToEighths(240), y: 0 });
+
+    // Split w_split at x = 120": w_split__seg_0 (0..120) is dropped as a duplicate of w_existing,
+    // leaving only w_existing (0..120) and w_split__seg_1 (120..240).
+    const nextWalls = [
+      existingWall,
+      makeWall("w_split__seg_1", { x: inchesToEighths(120), y: 0 }, { x: inchesToEighths(240), y: 0 }),
+    ];
+
+    const openings: WallOpening[] = [
+      {
+        id: "op_dropped_span",
+        wallId: "w_split",
+        kind: "interior_door",
+        offsetAlongWallEighths: inchesToEighths(40),
+        widthIn: 32,
+        heightIn: 80,
+      },
+      {
+        id: "op_surviving_span",
+        wallId: "w_split",
+        kind: "interior_door",
+        offsetAlongWallEighths: inchesToEighths(160),
+        widthIn: 32,
+        heightIn: 80,
+      },
+    ];
+
+    const reconciled = reconcileOpeningsAfterWallSplit(
+      openings,
+      [existingWall, prevWall],
+      nextWalls,
+    );
+
+    expect(reconciled[0]).toMatchObject({
+      id: "op_dropped_span",
+      wallId: "w_existing",
+      offsetAlongWallEighths: inchesToEighths(40),
+    });
+    expect(reconciled[1]).toMatchObject({
+      id: "op_surviving_span",
+      wallId: "w_split__seg_1",
+      offsetAlongWallEighths: inchesToEighths(40),
+    });
+  });
+
+  it("rounds coordinates in constrainSegmentAngle early return", () => {
+    const start = { x: 0, y: 0 };
+    const result = constrainSegmentAngle(start, { x: 10.6, y: -0.2 }, 0);
+    expect(result).toEqual({ x: 11, y: 0 });
+    expect(Object.is(result.y, -0)).toBe(false);
+  });
 });
