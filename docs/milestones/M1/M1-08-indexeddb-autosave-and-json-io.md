@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Ticket ID** | `M1-08` |
 | **Milestone** | Milestone 1 — Interactive 2D CAD Core & Local Persistence |
-| **Status** | `TODO` |
+| **Status** | `DONE` |
 | **Depends On** | `M1-01`, `M1-04` |
 | **Packages** | `@subgrade/web` |
 | **Requirements** | `FR-PLATFORM-01`, `NFR-REL-01` |
@@ -74,4 +74,11 @@ pnpm --filter @subgrade/web build
 
 ## 6. Session Handoff Notes
 
-_Update this section when completing or pausing the ticket._
+- **Completed:** `2026-12-03`
+- **Files Touched:**
+  - `apps/web/src/persistence/projectStorage.ts` (implemented `ProjectStorageAdapter`, `createIndexedDbStorageAdapter` for `subgrade_db` v1, `createMemoryStorageAdapter`, `saveDocument`, `loadActiveDocument`, `listSavedProjects`, `deleteSavedDocument`, `exportProjectToJson`, `importProjectFromJson`, `createBlankProject`, `slugifyProjectName`)
+  - `apps/web/src/persistence/useAutosave.ts` (startup hydration + `750 ms` debounced `IndexedDB` autosave returning `status` and `lastSavedAtIso`)
+  - `apps/web/src/persistence/projectStorage.test.ts` (4 unit tests covering v1 JSON round-trip, `M0` up-migration, malformed JSON & Zod field-path error reporting, and storage adapter CRUD)
+  - `apps/web/src/components/ProjectMenu.tsx`, `apps/web/src/App.tsx`, `apps/web/src/App.css` (header `New Blank`, `Load Sample`, `Export .subgrade.json`, `Import .subgrade.json`, autosave status pill, and dismissible `role="alert"` error banner)
+- **Verification:** `pnpm typecheck && pnpm test && pnpm build` passed across all workspace packages (`@subgrade/geometry` 22/22, `@subgrade/rule-engine` 1/1, `@subgrade/takeoff` 3/3, `@subgrade/web` 15/15 tests + Vite build).
+- **Exact Next Step:** Start `M1-09` (Playwright E2E Suite, 2,500 sq ft 60 fps Benchmark & Docs Sync) — the final ticket of Milestone 1!

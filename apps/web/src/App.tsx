@@ -11,9 +11,11 @@ import {
 import { UTAH_2021_RULES, evaluateRules, type RuleFinding } from "@subgrade/rule-engine";
 import { UTAH_PRICE_BOOK, pack1DLumber, pack2DDrywallSheets } from "@subgrade/takeoff";
 import { BasementCanvas } from "./components/BasementCanvas.js";
+import { ProjectMenu } from "./components/ProjectMenu.js";
 import { findEntityRefById } from "./components/PropertyInspector.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { Toolbar } from "./components/Toolbar.js";
+import { useAutosave } from "./persistence/useAutosave.js";
 import {
   DEFAULT_FIXTURE_PRESET_ID,
   DEFAULT_OPENING_PRESET_ID,
@@ -43,6 +45,12 @@ export function App() {
   const [cancelDraftSignal, setCancelDraftSignal] = useState(0);
   const [openingPresetId, setOpeningPresetId] = useState(DEFAULT_OPENING_PRESET_ID);
   const [fixturePresetId, setFixturePresetId] = useState(DEFAULT_FIXTURE_PRESET_ID);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  const { status: autosaveStatus } = useAutosave({
+    present: state.present,
+    dispatch,
+  });
 
   const handleCancelDraft = useCallback(() => {
     setCancelDraftSignal((n) => n + 1);
@@ -110,6 +118,13 @@ export function App() {
         </div>
 
         <div className="controls">
+          <ProjectMenu
+            project={state.present}
+            autosaveStatus={autosaveStatus}
+            dispatch={dispatch}
+            onImportError={setImportError}
+          />
+
           <label className="control-group">
             <span>Phase</span>
             <select
@@ -159,6 +174,19 @@ export function App() {
           </div>
         </div>
       </header>
+
+      {importError && (
+        <div className="import-error-banner" role="alert">
+          <span>{importError}</span>
+          <button
+            type="button"
+            className="btn-secondary-sm"
+            onClick={() => setImportError(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <main className="workspace">
         <Toolbar
