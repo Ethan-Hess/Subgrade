@@ -43,15 +43,15 @@ export interface SegmentProjection {
   t: number;
 }
 
-function normalizeZero(value: number): number {
+export function normalizeZero(value: number): number {
   return value === 0 ? 0 : value;
 }
 
-function roundEighths(value: number): EighthInches {
+export function roundEighths(value: number): EighthInches {
   return normalizeZero(Math.round(value));
 }
 
-function pointsEqual(a: Point2D, b: Point2D): boolean {
+export function pointsEqual(a: Point2D, b: Point2D): boolean {
   return a.x === b.x && a.y === b.y;
 }
 
@@ -185,7 +185,7 @@ export function segmentIntersection(
   };
 }
 
-function isPointStrictlyOnCollinearSegment(
+export function isPointStrictlyOnCollinearSegment(
   pt: Point2D,
   a: Point2D,
   b: Point2D,
@@ -447,11 +447,31 @@ export function reconcileOpeningsAfterWallSplit(
       ),
     };
 
+    const pickClosest = (list: readonly FramedWall[]) => {
+      let best: FramedWall | null = null;
+      let bestDist = Infinity;
+      for (const candidate of list) {
+        const proj = projectPointOntoSegment(
+          worldCenter,
+          candidate.startPoint,
+          candidate.endPoint,
+        );
+        if (proj.distanceEighths < bestDist) {
+          bestDist = proj.distanceEighths;
+          best = candidate;
+        }
+      }
+      return { best, bestDist };
+    };
+
     const childPrefix = `${prevHost.id}__seg_`;
-    let candidates = nextWalls.filter((w) => w.id.startsWith(childPrefix));
-    if (candidates.length === 0) {
-      candidates = nextWalls.filter(
+    const childCandidates = nextWalls.filter((w) => w.id.startsWith(childPrefix));
+    let { best: bestWall, bestDist } = pickClosest(childCandidates);
+
+    if (!bestWall || bestDist > 0) {
+      const collinearCandidates = nextWalls.filter(
         (w) =>
+          !w.id.startsWith(childPrefix) &&
           segmentIntersection(
             prevHost.startPoint,
             prevHost.endPoint,
@@ -459,19 +479,9 @@ export function reconcileOpeningsAfterWallSplit(
             w.endPoint,
           ).kind === "collinear",
       );
-    }
-
-    let bestWall: FramedWall | null = null;
-    let bestDist = Infinity;
-    for (const candidate of candidates) {
-      const proj = projectPointOntoSegment(
-        worldCenter,
-        candidate.startPoint,
-        candidate.endPoint,
-      );
-      if (proj.distanceEighths < bestDist) {
-        bestDist = proj.distanceEighths;
-        bestWall = candidate;
+      const collinearMatch = pickClosest(collinearCandidates);
+      if (collinearMatch.best && collinearMatch.bestDist < bestDist) {
+        bestWall = collinearMatch.best;
       }
     }
 
@@ -741,7 +751,7 @@ export function constrainSegmentAngle(
   stepDeg = 45,
 ): Point2D {
   if (isZeroLengthSegment(start, end) || stepDeg <= 0) {
-    return { x: end.x, y: end.y };
+    return { x: roundEighths(end.x), y: roundEighths(end.y) };
   }
 
   const dx = end.x - start.x;

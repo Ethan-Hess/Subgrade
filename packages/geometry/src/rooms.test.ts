@@ -340,4 +340,174 @@ describe("@subgrade/geometry planar room solver", () => {
     });
     expect(bath?.polygon).toHaveLength(4);
   });
+
+  it("subtracts contained CW island/hole polygon areas from enclosing CW room faces", () => {
+    // 20'x20' outer room (400 sq ft) with a disconnected 4'x5' interior island (20 sq ft)
+    const project = createBaseProject({
+      proposedLayers: {
+        framedWalls: [
+          makeWall("o1", { x: 0, y: 0 }, { x: inchesToEighths(240), y: 0 }),
+          makeWall("o2", { x: inchesToEighths(240), y: 0 }, { x: inchesToEighths(240), y: inchesToEighths(240) }),
+          makeWall("o3", { x: inchesToEighths(240), y: inchesToEighths(240) }, { x: 0, y: inchesToEighths(240) }),
+          makeWall("o4", { x: 0, y: inchesToEighths(240) }, { x: 0, y: 0 }),
+          makeWall("i1", { x: inchesToEighths(96), y: inchesToEighths(96) }, { x: inchesToEighths(144), y: inchesToEighths(96) }),
+          makeWall("i2", { x: inchesToEighths(144), y: inchesToEighths(96) }, { x: inchesToEighths(144), y: inchesToEighths(156) }),
+          makeWall("i3", { x: inchesToEighths(144), y: inchesToEighths(156) }, { x: inchesToEighths(96), y: inchesToEighths(156) }),
+          makeWall("i4", { x: inchesToEighths(96), y: inchesToEighths(156) }, { x: inchesToEighths(96), y: inchesToEighths(96) }),
+        ],
+        openings: [],
+        rooms: [],
+        bathFixtures: [],
+      },
+    });
+
+    const detected = detectRoomPolygons(project);
+    expect(detected).toHaveLength(2);
+    const areas = detected.map((r) => r.areaSqFt).sort((a, b) => a - b);
+    expect(areas[0]).toBeCloseTo(20, 4);
+    expect(areas[1]).toBeCloseTo(380, 4);
+  });
+
+  it("suppresses outer isFoundationOnly shell when covered by multiple furring-bounded rooms", () => {
+    // 20'x20' foundation shell with an inset furring perimeter split by an interior partition wall
+    const project = createBaseProject({
+      existingConditions: {
+        foundationWalls: [
+          {
+            id: "fw_outer",
+            path: [
+              { x: 0, y: 0 },
+              { x: inchesToEighths(240), y: 0 },
+              { x: inchesToEighths(240), y: inchesToEighths(240) },
+              { x: 0, y: inchesToEighths(240) },
+            ],
+            thicknessIn: 8,
+            material: "cast_concrete",
+            slabToJoistHeightIn: 96,
+          },
+        ],
+        structuralPosts: [],
+        structuralBeams: [],
+        hvacSoffits: [],
+        utilities: { plumbingStubOuts: [] },
+        windowBucks: [],
+      },
+      proposedLayers: {
+        framedWalls: [
+          makeWall("fur1", { x: inchesToEighths(4), y: inchesToEighths(4) }, { x: inchesToEighths(236), y: inchesToEighths(4) }, { isFurringWall: true }),
+          makeWall("fur2", { x: inchesToEighths(236), y: inchesToEighths(4) }, { x: inchesToEighths(236), y: inchesToEighths(236) }, { isFurringWall: true }),
+          makeWall("fur3", { x: inchesToEighths(236), y: inchesToEighths(236) }, { x: inchesToEighths(4), y: inchesToEighths(236) }, { isFurringWall: true }),
+          makeWall("fur4", { x: inchesToEighths(4), y: inchesToEighths(236) }, { x: inchesToEighths(4), y: inchesToEighths(4) }, { isFurringWall: true }),
+          makeWall("part", { x: inchesToEighths(120), y: inchesToEighths(4) }, { x: inchesToEighths(120), y: inchesToEighths(236) }, { isFurringWall: false }),
+        ],
+        openings: [],
+        rooms: [],
+        bathFixtures: [],
+      },
+    });
+
+    const detected = detectRoomPolygons(project);
+    expect(detected).toHaveLength(2);
+    expect(detected.every((r) => !r.boundaryWallIds.includes("fw_outer"))).toBe(true);
+  });
+
+  it("does not bridge an endpoint that already lies on an existing framed or foundation segment", () => {
+    // Foundation wall along x = 20' (with thickness 8") and a framed wall along x = 19'6"
+    // that terminates on a horizontal framed wall (T-junction). Its endpoint at (234", 120")
+    // already lies on the horizontal framed wall, so it must not be bridged to x = 240".
+    const project = createBaseProject({
+      existingConditions: {
+        foundationWalls: [
+          {
+            id: "fw_right",
+            path: [
+              { x: inchesToEighths(240), y: 0 },
+              { x: inchesToEighths(240), y: inchesToEighths(240) },
+            ],
+            thicknessIn: 8,
+            material: "cast_concrete",
+            slabToJoistHeightIn: 96,
+          },
+        ],
+        structuralPosts: [],
+        structuralBeams: [],
+        hvacSoffits: [],
+        utilities: { plumbingStubOuts: [] },
+        windowBucks: [],
+      },
+      proposedLayers: {
+        framedWalls: [
+          makeWall("h_top", { x: 0, y: 0 }, { x: inchesToEighths(240), y: 0 }),
+          makeWall("h_mid", { x: 0, y: inchesToEighths(120) }, { x: inchesToEighths(240), y: inchesToEighths(120) }),
+          makeWall("v_left", { x: 0, y: 0 }, { x: 0, y: inchesToEighths(120) }),
+          // T-junction endpoint at (234", 120") lies strictly on h_mid; must stay at x = 234"
+          makeWall("v_inner", { x: inchesToEighths(234), y: 0 }, { x: inchesToEighths(234), y: inchesToEighths(120) }),
+        ],
+        openings: [],
+        rooms: [],
+        bathFixtures: [],
+      },
+    });
+
+    const detected = detectRoomPolygons(project);
+    expect(detected).toHaveLength(2);
+    const leftRoom = detected.find((r) =>
+      r.polygon.some((p) => p.x === 0),
+    );
+    expect(leftRoom).toBeDefined();
+    expect(leftRoom?.polygon.some((p) => p.x === inchesToEighths(234))).toBe(true);
+  });
+
+  it("reconciles Tier 3 rooms using foundationWalls midpoints when framedWalls change", () => {
+    const project = createBaseProject({
+      existingConditions: {
+        foundationWalls: [
+          {
+            id: "fw_rect",
+            path: [
+              { x: 0, y: 0 },
+              { x: inchesToEighths(240), y: 0 },
+              { x: inchesToEighths(240), y: inchesToEighths(240) },
+              { x: 0, y: inchesToEighths(240) },
+            ],
+            thicknessIn: 8,
+            material: "cast_concrete",
+            slabToJoistHeightIn: 96,
+          },
+        ],
+        structuralPosts: [],
+        structuralBeams: [],
+        hvacSoffits: [],
+        utilities: { plumbingStubOuts: [] },
+        windowBucks: [],
+      },
+      proposedLayers: {
+        framedWalls: [
+          makeWall("pw_new_1", { x: 0, y: 0 }, { x: inchesToEighths(240), y: 0 }),
+          makeWall("pw_new_2", { x: inchesToEighths(240), y: 0 }, { x: inchesToEighths(240), y: inchesToEighths(240) }),
+          makeWall("pw_new_3", { x: inchesToEighths(240), y: inchesToEighths(240) }, { x: 0, y: inchesToEighths(240) }),
+          makeWall("pw_new_4", { x: 0, y: inchesToEighths(240) }, { x: 0, y: 0 }),
+        ],
+        openings: [],
+        rooms: [
+          {
+            id: "room_foundation_ref",
+            name: "Rec Room",
+            // Only references fw_rect, and has no polygon so Tier 1 & Tier 2 don't match
+            boundaryWallIds: ["fw_rect"],
+            targetUse: "habitable",
+            finishedCeilingHeightIn: 94,
+            moistureProtectionRequired: false,
+            phase: "Framed",
+          },
+        ],
+        bathFixtures: [],
+      },
+    });
+
+    const reconciled = reconcileRooms(project);
+    expect(reconciled).toHaveLength(1);
+    expect(reconciled[0]?.id).toBe("room_foundation_ref");
+    expect(reconciled[0]?.name).toBe("Rec Room");
+  });
 });
