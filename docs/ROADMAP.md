@@ -1,6 +1,6 @@
 # Subgrade Product & Engineering Roadmap
 
-> **Status:** Active Execution Roadmap (`M0` Completed → `M6` Full Lifecycle)
+> **Status:** Active Execution Roadmap (`M1` Completed → `M6` Full Lifecycle)
 > **Related Docs:** [PRD.md](./PRD.md) · [ARCHITECTURE.md](./ARCHITECTURE.md) · [REQUIREMENTS.md](./REQUIREMENTS.md)
 
 ---
@@ -11,7 +11,7 @@ Subgrade evolves through seven sequenced milestones (`M0`–`M6`), taking the ap
 
 ```mermaid
 flowchart LR
-    M0["M0: Core Scaffold (Done)"] --> M1["M1: Interactive 2D CAD & Persistence"]
+    M0["M0: Core Scaffold (Done)"] --> M1["M1: Interactive 2D CAD & Persistence (Done)"]
     M1 --> M2["M2: Full Utah 2021 IRC Rule Engine"]
     M1 --> M3["M3: Phased Takeoff & Cut Optimizer"]
     M2 --> M4["M4: Permit Vector PDF Export (v1.0 GA)"]
@@ -38,7 +38,7 @@ flowchart LR
 
 ---
 
-### Milestone 1 — Interactive 2D CAD Core & Local Persistence
+### Milestone 1 — Interactive 2D CAD Core & Local Persistence (`Completed` · [Tickets](./milestones/M1/README.md))
 
 * **Goal:** Replace the static `SAMPLE_UTAH_PROJECT` viewer with a full interactive 2D basement modeling editor and reliable offline persistence.
 * **Target Requirements:** `FR-CAD-01` through `FR-CAD-06`, `FR-PLATFORM-01`, `NFR-PREC-01`, `NFR-PERF-02`, `NFR-REL-01`.

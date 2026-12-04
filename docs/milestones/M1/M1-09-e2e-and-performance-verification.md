@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Ticket ID** | `M1-09` |
 | **Milestone** | Milestone 1 — Interactive 2D CAD Core & Local Persistence |
-| **Status** | `TODO` |
+| **Status** | `DONE` |
 | **Depends On** | `M1-07`, `M1-08` |
 | **Packages** | `@subgrade/web`, root workspace, `docs/` |
 | **Requirements** | `M1` Exit Criteria (`ROADMAP.md`), `NFR-PERF-02`, Lifecycle DoD |
@@ -75,4 +75,13 @@ pnpm --filter @subgrade/web test:e2e
 
 ## 6. Session Handoff Notes
 
-_Update this section when completing or pausing the ticket._
+- **Completed:** `2026-12-03`
+- **Files Touched:**
+  - `package.json` & `apps/web/package.json` (added `@playwright/test` `^1.51.1`, `test:e2e` scripts, scoped Vitest to `src`)
+  - `apps/web/playwright.config.ts` (Chromium headless E2E config with Vite `webServer` on port `4173`)
+  - `apps/web/e2e/m1-cad-workflow.spec.ts` (full CAD + Inspector + Compliance + Undo/Redo + `.subgrade.json` I/O + `IndexedDB` reload persistence E2E)
+  - `apps/web/e2e/m1-perf.spec.ts` (2,500 sq ft ~250-entity `>= 60 fps` pan/zoom/hover benchmark)
+  - `.gitignore` (ignored `test-results/` and `playwright-report/`)
+  - `docs/ROADMAP.md`, `docs/ARCHITECTURE.md`, `docs/REQUIREMENTS.md`, `docs/milestones/M1/README.md` (synced shipped `M1` types/exports and checked off all Milestone 1 Exit Criteria)
+- **Verification:** `pnpm typecheck && pnpm test && pnpm build` passed (`@subgrade/geometry` 22/22, `@subgrade/rule-engine` 1/1, `@subgrade/takeoff` 3/3, `@subgrade/web` 15/15) and `pnpm --filter @subgrade/web test:e2e` passed 2/2 in `4.6s`.
+- **Exact Next Step:** Milestone 1 is **COMPLETE**. Ready to begin Milestone 2 (`Complete 2021 Utah IRC Rule Engine`) or Milestone 3 (`Phased Takeoff & Cut Optimizer`).

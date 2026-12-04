@@ -1,6 +1,6 @@
 # Milestone 1 — Interactive 2D CAD Core & Local Persistence
 
-> **Status:** `PLANNED` (Branch baseline: `M0` Completed)
+> **Status:** `COMPLETED` (`M1-01`–`M1-09` Done)
 > **Roadmap Reference:** [ROADMAP.md](../../ROADMAP.md) · [ARCHITECTURE.md](../../ARCHITECTURE.md) · [REQUIREMENTS.md](../../REQUIREMENTS.md)
 
 ---
@@ -46,7 +46,7 @@ flowchart LR
 | [M1-06](./M1-06-openings-and-bath-fixtures.md) | Parametric Wall Openings & Bathroom Fixture Presets | `@subgrade/web` | `M1-04`, `M1-05` | `FR-CAD-03`, `FR-CAD-05` | `DONE` |
 | [M1-07](./M1-07-property-inspector-and-phase-toggling.md) | Property Inspector, Phase Toggling & Live Compliance Wiring | `@subgrade/web` | `M1-04`, `M1-06` | `FR-CAD-02`–`FR-CAD-05`, `NFR-A11Y-01` | `DONE` |
 | [M1-08](./M1-08-indexeddb-autosave-and-json-io.md) | `IndexedDB` Autosave & `.subgrade.json` Export/Import | `@subgrade/web` | `M1-01`, `M1-04` | `FR-PLATFORM-01`, `NFR-REL-01` | `DONE` |
-| [M1-09](./M1-09-e2e-and-performance-verification.md) | Playwright E2E Suite, 2,500 sq ft 60 fps Benchmark & Docs Sync | `@subgrade/web`, `docs/` | `M1-07`, `M1-08` | `M1` Exit Criteria, `NFR-PERF-02` | `TODO` |
+| [M1-09](./M1-09-e2e-and-performance-verification.md) | Playwright E2E Suite, 2,500 sq ft 60 fps Benchmark & Docs Sync | `@subgrade/web`, `docs/` | `M1-07`, `M1-08` | `M1` Exit Criteria, `NFR-PERF-02` | `DONE` |
 
 ---
 
@@ -62,8 +62,8 @@ To keep each working session focused and verifiable:
 
 ## 5. Milestone 1 Exit Criteria Checklist
 
-- [ ] `pnpm typecheck`, `pnpm test`, and `pnpm build` pass across all workspace packages.
-- [ ] Geometry unit & property tests cover wall splitting, polygon area/closure, and Zod schema migrations.
-- [ ] Playwright E2E verifies drawing a 4-wall room, inserting a door + bath fixture, undoing/redoing, exporting/re-importing `.subgrade.json`, and persisting across page reload.
-- [ ] Canvas sustains `>= 60 fps` (`< 16.6 ms` frame budget) during pan/zoom/drag on a 2,500 sq ft (~250 entity) benchmark layout.
-- [ ] `ROADMAP.md`, `ARCHITECTURE.md`, and `REQUIREMENTS.md` reflect all shipped `M1` schema fields and exports.
+- [x] `pnpm typecheck`, `pnpm test`, and `pnpm build` pass across all workspace packages.
+- [x] Geometry unit & property tests cover wall splitting, polygon area/closure, and Zod schema migrations.
+- [x] Playwright E2E verifies drawing a 4-wall room, inserting a door + bath fixture, undoing/redoing, exporting/re-importing `.subgrade.json`, and persisting across page reload.
+- [x] Canvas sustains `>= 60 fps` (`< 16.6 ms` frame budget) during pan/zoom/drag on a 2,500 sq ft (~250 entity) benchmark layout.
+- [x] `ROADMAP.md`, `ARCHITECTURE.md`, and `REQUIREMENTS.md` reflect all shipped `M1` schema fields and exports.

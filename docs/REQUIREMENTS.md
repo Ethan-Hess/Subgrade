@@ -1,6 +1,6 @@
 # Subgrade Requirements Specification
 
-> **Status:** Active Specification (`M0` Baseline → `M6` Full Lifecycle)
+> **Status:** Active Specification (`M1` Completed → `M6` Full Lifecycle)
 > **Related Docs:** [PRD.md](./PRD.md) · [ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md)
 
 ---
@@ -22,12 +22,12 @@
 
 | ID | Requirement | Acceptance Criteria | Target |
 | :--- | :--- | :--- | :--- |
-| `FR-CAD-01` | **Architectural Units & Snapping** | All geometry coordinates stored as exact integer `EighthInches` (`1/8"`). Cursor and tools support toggling `1"` coarse grid snap, `1/4"` fine grid snap, and endpoint/face anchor snap (`snapPointWithAnchors`), displaying live architectural feet-inches (`14'-6 3/8"`). | `M0`–`M1` |
-| `FR-CAD-02` | **Existing Conditions Modeling** | Users can draw, resize, and edit `FoundationWall` perimeters (cast concrete or CMU, thickness, `slabToJoistHeightIn`), `StructuralPost` columns, `StructuralBeam` spans, `HvacSoffit` drops, `ElectricalPanel` locations, `PlumbingStubOut` roughs, and `WindowBuck` openings. | `M1` |
-| `FR-CAD-03` | **Proposed Framing & Openings** | Users can draw `FramedWall` segments (`2x4` or `2x6`, `16"` or `24"` OC, furring wall toggle + concrete gap) and insert parametric `WallOpening` elements (interior pre-hung doors, cased openings, egress windows) with automatic wall segmentation and swing/rough-opening dimensions. | `M1` |
-| `FR-CAD-04` | **Room Detection & Finish State** | Closed wall loops automatically resolve into `Room` polygons with computed area (`sq ft`), perimeter (`lf`), `targetUse` classification (`habitable`, `bedroom`, `bathroom`, `laundry`, `hallway`, `utility`, `storage`), `finishedCeilingHeightIn`, and per-room/wall `ConstructionPhase`. | `M1` |
-| `FR-CAD-05` | **Parametric Bathroom & Fixture Presets** | Users can place and rotate (`0°/90°/180°/270°`) standard presets: Toilet (`30"x30"` envelope, `15"` side centerline, `21"` front clearance), Vanity (`30"/36"/48"/60"`, `21"` front clearance), Shower (`32"x32"` min / `36"x36"` std), and Tub/Shower (`30"x60"`). | `M1` |
-| `FR-CAD-06` | **Command Undo/Redo & Dimension Entry** | Canvas supports keyboard/toolbar undo & redo (100+ steps) and direct numeric feet-inches length entry during wall drawing or property inspection. | `M1` |
+| `FR-CAD-01` | **Architectural Units & Snapping** | All geometry coordinates stored as exact integer `EighthInches` (`1/8"`). Cursor and tools support toggling `1"` coarse grid snap, `1/4"` fine grid snap, and endpoint/face anchor snap (`snapPointWithAnchors`), displaying live architectural feet-inches (`14'-6 3/8"`). | `M0`–`M1` (`Done`) |
+| `FR-CAD-02` | **Existing Conditions Modeling** | Users can draw, resize, and edit `FoundationWall` perimeters (cast concrete or CMU, thickness, `slabToJoistHeightIn`), `StructuralPost` columns, `StructuralBeam` spans, `HvacSoffit` drops, `ElectricalPanel` locations, `PlumbingStubOut` roughs, and `WindowBuck` openings. | `M1` (`Done`) |
+| `FR-CAD-03` | **Proposed Framing & Openings** | Users can draw `FramedWall` segments (`2x4` or `2x6`, `16"` or `24"` OC, furring wall toggle + concrete gap) and insert parametric `WallOpening` elements (interior pre-hung doors, cased openings, egress windows) with automatic wall segmentation and swing/rough-opening dimensions. | `M1` (`Done`) |
+| `FR-CAD-04` | **Room Detection & Finish State** | Closed wall loops automatically resolve into `Room` polygons with computed area (`sq ft`), perimeter (`lf`), `targetUse` classification (`habitable`, `bedroom`, `bathroom`, `laundry`, `hallway`, `utility`, `storage`), `finishedCeilingHeightIn`, and per-room/wall `ConstructionPhase`. | `M1` (`Done`) |
+| `FR-CAD-05` | **Parametric Bathroom & Fixture Presets** | Users can place and rotate (`0°/90°/180°/270°`) standard presets: Toilet (`30"x30"` envelope, `15"` side centerline, `21"` front clearance), Vanity (`30"/36"/48"/60"`, `21"` front clearance), Shower (`32"x32"` min / `36"x36"` std), and Tub/Shower (`30"x60"`). | `M1` (`Done`) |
+| `FR-CAD-06` | **Command Undo/Redo & Dimension Entry** | Canvas supports keyboard/toolbar undo & redo (100+ steps) and direct numeric feet-inches length entry during wall drawing or property inspection. | `M1` (`Done`) |
 | `FR-CAD-07` | **MEP Overlay Authoring** | Users can inspect and override auto-placed electrical receptacles, switches, smoke/CO alarms, bath exhaust fans, and PEX/DWV plumbing runs on the 2D canvas. | `M3` |
 
 ### 2.2 Building Code Compliance Engine (`FR-CODE`)

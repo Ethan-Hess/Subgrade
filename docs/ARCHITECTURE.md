@@ -1,6 +1,6 @@
 # Subgrade Architecture Specification
 
-> **Status:** Living Architecture Document (Baseline: `v0.1.0` scaffold → Target: Full-Lifecycle `M1–M6`)
+> **Status:** Living Architecture Document (Baseline: `M1` Completed → Target: Full-Lifecycle `M2–M6`)
 > **Related Docs:** [PRD.md](./PRD.md) · [REQUIREMENTS.md](./REQUIREMENTS.md) · [ROADMAP.md](./ROADMAP.md)
 
 ---
@@ -103,12 +103,12 @@ erDiagram
 - `Utilities`: `mainElectricalPanel` (with `requiredClearanceDepthIn`, typically `36"`) and `plumbingStubOuts` (`toilet_rough`, `sink_drain`, `shower_drain`, `main_stack`).
 
 #### Core & Planned Proposed Entities (`ProposedLayers`)
-- **Implemented (`M0`):**
-  - `FramedWall`: `startPoint`, `endPoint`, `studSize` (`2x4` | `2x6`), `studSpacingIn` (`16` | `24`), `isFurringWall`, `gapToFoundationIn`, `phase`.
-  - `Room`: `name`, `boundaryWallIds`, `targetUse` (`habitable` | `bedroom` | `bathroom` | `laundry` | `hallway` | `utility` | `storage`), `finishedCeilingHeightIn`, `moistureProtectionRequired`, `phase`, plus ventilation/alarm attributes.
+- **Implemented (`M0–M1`):**
+  - `FramedWall`: `startPoint`, `endPoint`, `studSize` (`2x4` | `2x6`), `studSpacingIn` (`16` | `24`), `isFurringWall`, `gapToFoundationIn`, `phase`, with deterministic intersection splitting (`splitWallsAtIntersections`) and priority snapping (`snapPointWithAnchorsAndFaces`).
+  - `WallOpening` (`M1`): `wallId`, `kind` (`interior_door` | `cased_opening` | `egress_window`), `offsetAlongWallEighths` (`EighthInches`), `widthIn`, `heightIn`, `sillHeightIn`, `hingeSide`, `swingDirection`, `isEgress`.
+  - `Room`: `name`, `boundaryWallIds`, `targetUse` (`habitable` | `bedroom` | `bathroom` | `laundry` | `hallway` | `utility` | `storage`), `finishedCeilingHeightIn`, `moistureProtectionRequired`, `phase`, ventilation/alarm attributes, plus derived `polygon`, `areaSqFt`, and `perimeterLf` resolved via `detectRoomPolygons` / `reconcileRooms`.
   - `BathFixture`: `roomId`, `type` (`toilet` | `vanity` | `shower` | `tub_shower`), `position`, `widthIn`, `depthIn`, `rotationDeg`.
-- **Planned Extensions (`M1–M3`):**
-  - `WallOpening` (`M1`): interior doors, closet doors, cased openings, and exterior egress window penetrations linked to `wallId` + `offsetIn` + rough-opening dimensions + swing direction.
+- **Planned Extensions (`M3`):**
   - `ElectricalDevice` & `CircuitRun` (`M3`): receptacles (`standard`, `gfci`, `afci`, `dedicated`), switches, light fixtures, `120V` interconnected smoke/CO alarms, and bath exhaust fans.
   - `PlumbingRun` (`M3`): PEX supply and PVC DWV segments connecting `plumbingStubOuts` to `BathFixture` / laundry nodes, flagging slab trenching when offset `> 12"`.
 
@@ -133,8 +133,8 @@ Takeoff extraction skips materials for phases already marked complete (`projectC
 
 ### 3.4 Schema Versioning & Undo/Redo (`M1`)
 
-- **Schema Migration:** Every persisted document wraps `BasementProject` with `schemaVersion: number` and `appVersion: string`. Pure up-migration functions (`migrateProjectV1ToV2`, etc.) run on load before AST construction.
-- **Command Stack (`M1`):** Canvas mutations execute via immutable reducer actions / reversible commands (`AddWallCommand`, `MoveNodeCommand`, `UpdateRoomPropsCommand`, etc.) bounded to a 100-step undo/redo ring buffer, preventing Konva UI state from diverging from canonical `BasementProject` state.
+- **Schema Migration:** Persisted `.subgrade.json` and `IndexedDB` records wrap `BasementProject` in `SubgradeDocument` (`CURRENT_SCHEMA_VERSION = 1`, `appVersion`, `updatedAtIso`) validated with `zod` (`createDocument`, `migrateDocument`, `safeParseDocument`, `DocumentValidationError`), including automatic `M0`/`v0` → `v1` up-migration.
+- **Command Stack (`M1`):** Canvas and inspector mutations execute via immutable reducer actions in `editorReducer` (`MAX_HISTORY_STEPS = 100`) and `useKeyboardShortcuts`, keeping `past`/`present`/`future`, `reconcileRooms`, and `selectedEntity` synchronized.
 
 ---
 
