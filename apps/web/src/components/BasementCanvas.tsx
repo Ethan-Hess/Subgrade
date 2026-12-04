@@ -934,6 +934,10 @@ export function BasementCanvas({
                     false,
                     null,
                   );
+                  e.target.position({
+                    x: toPx(snapped.point.x),
+                    y: toPx(snapped.point.y),
+                  });
                   dispatch({
                     type: "UPDATE_EXISTING_ENTITY",
                     kind: "post",
@@ -972,6 +976,10 @@ export function BasementCanvas({
                     false,
                     null,
                   );
+                  e.target.position({
+                    x: toPx(snapped.point.x),
+                    y: toPx(snapped.point.y),
+                  });
                   dispatch({
                     type: "UPDATE_EXISTING_ENTITY",
                     kind: "plumbing_stub",
@@ -1017,6 +1025,10 @@ export function BasementCanvas({
                   false,
                   null,
                 );
+                e.target.position({
+                  x: toPx(snapped.point.x),
+                  y: toPx(snapped.point.y),
+                });
                 dispatch({
                   type: "UPDATE_EXISTING_ENTITY",
                   kind: "electrical_panel",
@@ -1096,6 +1108,10 @@ export function BasementCanvas({
                     false,
                     null,
                   );
+                  e.target.position({
+                    x: toPx(snapped.point.x),
+                    y: toPx(snapped.point.y),
+                  });
                   const nextPath = selectedFoundationWall.path.map((vertex, vIdx) =>
                     vIdx === idx ? snapped.point : vertex,
                   );
@@ -1217,6 +1233,10 @@ export function BasementCanvas({
                         false,
                         null,
                       );
+                      e.target.position({
+                        x: toPx(snapped.point.x),
+                        y: toPx(snapped.point.y),
+                      });
                       dispatch({
                         type: "MOVE_FRAMED_WALL_ENDPOINT",
                         id: selectedFramedWall.id,

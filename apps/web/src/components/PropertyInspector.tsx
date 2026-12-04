@@ -253,11 +253,10 @@ export function PropertyInspector({
       }
       setWallLengthError(null);
       dispatch({
-        type: "UPDATE_FRAMED_WALL",
+        type: "MOVE_FRAMED_WALL_ENDPOINT",
         id: selectedWall.id,
-        patch: {
-          endPoint: computeResizedWallEndPoint(selectedWall, parsed),
-        },
+        endpoint: "end",
+        point: computeResizedWallEndPoint(selectedWall, parsed),
       });
     };
 

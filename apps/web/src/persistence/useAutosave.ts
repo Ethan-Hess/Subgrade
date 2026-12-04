@@ -32,7 +32,7 @@ export function useAutosave({
   const [status, setStatus] = useState<AutosaveStatus>("idle");
   const [lastSavedAtIso, setLastSavedAtIso] = useState<string | null>(null);
   const hydratedRef = useRef(false);
-  const skipNextSaveRef = useRef(true);
+  const skipNextSaveRef = useRef(false);
 
   // Hydrate from IndexedDB once on startup
   useEffect(() => {

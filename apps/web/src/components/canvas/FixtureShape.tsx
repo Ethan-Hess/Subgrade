@@ -45,10 +45,15 @@ export function FixtureShape({
 
   const handleDragEnd = (e: Konva.KonvaEventObject<DragEvent>) => {
     if (!onMoveEnd) return;
-    onMoveEnd(fixture.id, {
+    const rawPoint: Point2D = {
       x: toEighths(e.target.x()),
       y: toEighths(e.target.y()),
+    };
+    e.target.position({
+      x: toPx(fixture.position.x),
+      y: toPx(fixture.position.y),
     });
+    onMoveEnd(fixture.id, rawPoint);
   };
 
   return (
