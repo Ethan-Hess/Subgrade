@@ -1,7 +1,7 @@
 # Subgrade Architecture Specification
 
-> **Status:** Living Architecture Document (Baseline: `M1` Completed → Target: Full-Lifecycle `M2–M6`)
-> **Related Docs:** [PRD.md](./PRD.md) · [REQUIREMENTS.md](./REQUIREMENTS.md) · [ROADMAP.md](./ROADMAP.md)
+> **Status:** Living Architecture Document (Baseline: `M2` Completed → Target: Full-Lifecycle `M3–M6`)
+> **Related Docs:** [PRD.md](./PRD.md) · [REQUIREMENTS.md](./REQUIREMENTS.md) · [ROADMAP.md](./ROADMAP.md) · [RULE_PACK_SDK.md](./RULE_PACK_SDK.md)
 
 ---
 
@@ -51,14 +51,14 @@ flowchart TD
 
 ### 2.2 Workspace Responsibilities
 
-| Package / App | Current Status (`M0`) | Target Full-Lifecycle Scope |
+| Package / App | Current Status (`M2`) | Target Full-Lifecycle Scope |
 | :--- | :--- | :--- |
-| `packages/geometry` | Implemented: `units.ts`, `math.ts`, `types.ts` | Add `schemaVersion` migrations, wall-segment intersection/splitting, automatic closed-polygon room solver, opening/door/window & MEP types, bounding-box/clearance geometry helpers. |
-| `packages/rule-engine` | Implemented: `engine.ts`, `types.ts`, 3 Utah rules in `utah/rules.ts` | Complete 2021 Utah IRC + NEC rule pack, indexed `SceneGraphAST` spatial cache, jurisdiction registry, rule-pack SDK & test fixtures for community contributors. |
-| `packages/takeoff` | Implemented: `packing-1d.ts`, `packing-2d.ts`, `utah-price-book.json` | Scene-graph-to-BOM extractor across all 6 construction phases, multi-stock `96"/120"/144"` 1D optimizer, `4x8`/`4x12` 2D nesting, Taxicab MEP routing, cost rollups, CSV/JSON exporters. |
+| `packages/geometry` | Implemented (`M1`): `units.ts`, `math.ts`, `types.ts`, `schema.ts`, `segments.ts`, `rooms.ts` | Maintain exact `EighthInches` invariants, wall-splitting, room polygon solver, and `.subgrade.json` schema migrations. |
+| `packages/rule-engine` | Implemented (`M2`): `engine.ts`, `types.ts`, `registry.ts`, full 2021 Utah IRC + NEC suite in `utah/rules.ts` | Multi-state/municipal rule packs (`M6`) registered via `RulePackRegistry` using [RULE_PACK_SDK.md](./RULE_PACK_SDK.md). |
+| `packages/takeoff` | Implemented (`M0`): `packing-1d.ts`, `packing-2d.ts`, `utah-price-book.json` | Scene-graph-to-BOM extractor across all 6 construction phases (`M3`), multi-stock `96"/120"/144"` 1D optimizer, `4x8`/`4x12` 2D nesting, Taxicab MEP routing, cost rollups, CSV/JSON exporters. |
 | `packages/pdf-export` | Planned (`M4`) | Pure TypeScript `pdf-lib` vector generator producing architectural-scale (`1/4" = 1'-0"`, `1/8" = 1'-0"`) Letter/Tabloid permit packets and compliance summaries. |
 | `packages/viewer-3d` | Planned (`M6`) | Read-only WebGL/Three.js scene builder projecting 2D walls, soffits, beams, openings, and fixtures into 3D walkthrough meshes. |
-| `apps/web` | Implemented: read-only Konva stage + sidebar preview on `SAMPLE_UTAH_PROJECT` | Full interactive 2D CAD workspace, toolbars, command-stack undo/redo, IndexedDB local storage, compliance inspector, cut-diagram visualizers, and optional SaaS sync client. |
+| `apps/web` | Implemented (`M1–M2`): Interactive 2D CAD workspace, undo/redo, IndexedDB persistence, Layer 4 `ClearanceZone` overlays, interactive compliance inspector | Cut-diagram visualizers & BOM UI (`M3`), permit PDF export (`M4`), and optional SaaS sync client (`M5`). |
 
 ---
 
@@ -148,7 +148,7 @@ flowchart TB
     L1["Layer 1: Drafting Grid (1' minor / 4' major, non-listening)"]
     L2["Layer 2: Existing Conditions (Foundation, Beams, Soffits, Posts, Stubs, Panel)"]
     L3["Layer 3: Proposed Layers (Framed Walls, Openings, Rooms, Fixtures, MEP)"]
-    L4["Layer 4: Compliance & Clearance Overlays (Code Badges, 21in/36in Zones)"]
+    L4["Layer 4: Compliance & Clearance Overlays (Code Badges, ClearanceZone 21in/36in Zones)"]
     L5["Layer 5: Active Tool & Snap Overlay (Ghost Wall, Snap Reticle, Dimension Callout)"]
 
     Stage --> L1
@@ -172,25 +172,28 @@ flowchart TB
 ```mermaid
 sequenceDiagram
     participant UI as Web Canvas / CLI
+    participant Reg as RulePackRegistry
     participant AST as buildSceneGraphAST()
     participant Engine as evaluateRules()
-    participant Rules as Jurisdiction Rule Pack
+    participant Rules as Active RulePack
 
-    UI->>AST: Readonly<BasementProject>
-    AST-->>Engine: SceneGraphAST (+ spatial indexes in M2)
+    UI->>Reg: evaluateProject(project)
+    Reg->>Reg: Resolve exact / baseJurisdiction / municipal fallback
+    Reg->>AST: Readonly<BasementProject>
+    AST-->>Engine: SceneGraphAST (spatial maps + panelClearanceBox)
     loop For each RuleDefinition in active pack
         Engine->>Rules: rule.evaluate(ast)
-        Rules-->>Engine: RuleFinding[]
+        Rules-->>Engine: RuleFinding[] (+ optional ClearanceZone)
     end
     Engine-->>UI: ComplianceSummary (durationMs, counts, passed, findings)
 ```
 
 ### 5.2 Design Contracts
 
-- **`RuleDefinition`:** Stateless pure descriptor `{ id, jurisdiction, title, codeReference, sourceUrl?, evaluate(ast): RuleFinding[] }`.
-- **`RuleFinding`:** Always attaches `entityIds: string[]` so the canvas can highlight violating walls, rooms, beams, soffits, windows, or fixtures and jump directly to them from the sidebar.
-- **Spatial Indexing (`M2`):** `SceneGraphAST` will compute derived room polygons (via planar wall-graph cycle extraction), wall segment lengths, and 2D bounding-box clearance checks once per evaluation pass, keeping total evaluation latency `< 200 ms`.
-- **Jurisdiction Packs (`M2` → `M6`):** `UTAH_2021_RULES` serves as the reference implementation. A `RulePackRegistry` maps `jurisdiction` codes (e.g., `US-UT`, `US-UT-SouthJordan`, `US-CO`, `US-ID`) by composing base IRC/NEC rules with municipal overrides.
+- **`RuleDefinition` & `RulePack`:** Stateless pure descriptors (`{ id, jurisdiction, title, codeReference, sourceUrl?, evaluate(ast): RuleFinding[] }`) grouped into `RulePack` bundles (`{ jurisdiction, title, baseJurisdiction?, rules }`). See [RULE_PACK_SDK.md](./RULE_PACK_SDK.md) for authoring and pass/fail fixture requirements.
+- **`RuleFinding` & `ClearanceZone`:** Always attaches `entityIds: string[]` so `@subgrade/web` can highlight violating walls, rooms, beams, soffits, windows, panels, or fixtures, plus an optional `clearanceZone?: ClearanceZone` (`x`, `y`, `width`, `height` in `EighthInches`, optional `rotationDeg` and `label`) rendered on Layer 4.
+- **Spatial Indexing (`M2`):** `buildSceneGraphAST(project)` computes `roomsById`, `roomPolygons`, `wallsById`, `wallLengthsIn`, `openingsByWallId`, `openingsByRoomId`, `windowBucksByWallId`, `windowBucksByRoomId`, `fixturesByRoomId`, and `panelClearanceBox` in a single pass, alongside pure 2D clearance helpers (`boxesIntersect`, `segmentIntersectsBox`, `getFixtureFrontClearanceBox`, `getFixtureSideClearanceBoxes`, `getBeamBox`, `getSoffitBox`), keeping total evaluation latency `< 200 ms`.
+- **Jurisdiction Packs & `RulePackRegistry` (`M2` → `M6`):** `defaultRulePackRegistry` ships with `UTAH_2021_RULE_PACK` (`US-UT`) covering `R305.1`, `R310`, `R302.11`, `R314/R315`, `NEC 110.26/210.52/210.8/210.12`, `M1505.4/R303.3`, and `IPC 405.3.1/P2705.1`. `RulePackRegistry` supports exact jurisdiction match, `baseJurisdiction` rule inheritance/override, and municipal suffix fallback (e.g., `US-UT-SouthJordan` → `US-UT`).
 
 ---
 
