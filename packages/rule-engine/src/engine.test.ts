@@ -1,12 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { inchesToEighths, type BasementProject } from "@subgrade/geometry";
-import { UTAH_2021_RULES, evaluateRules } from "./index.js";
+import {
+  UTAH_2021_RULES,
+  evaluateRules,
+  utahBathroomClearanceRule,
+  utahBathroomVentilationRule,
+  utahCeilingHeightRule,
+  utahElectricalRule,
+  utahEgressWindowRule,
+  utahFireblockingRule,
+  utahSmokeCoAlarmRule,
+} from "./index.js";
 
-function createSampleProject(): BasementProject {
+function createCompliantBaseProject(): BasementProject {
   return {
-    id: "proj_utah_test",
+    id: "proj_utah_compliant",
     metadata: {
-      name: "Test Basement",
+      name: "Compliant Basement",
       address: "123 Alpine Way, South Jordan, UT",
       jurisdiction: "US-UT-SouthJordan",
       defaultCeilingHeightIn: 96,
@@ -34,23 +44,43 @@ function createSampleProject(): BasementProject {
             { x: 0, y: inchesToEighths(180) },
             { x: inchesToEighths(480), y: inchesToEighths(180) },
           ],
-          dropDepthIn: 10,
+          dropDepthIn: 12, // 96 - 12 = 84" >= 76"
           widthIn: 7.5,
         },
       ],
       hvacSoffits: [],
-      utilities: { plumbingStubOuts: [] },
-      windowBucks: [],
+      utilities: {
+        mainElectricalPanel: {
+          id: "panel_main",
+          position: { x: inchesToEighths(300), y: inchesToEighths(24) },
+          widthIn: 20,
+          requiredClearanceDepthIn: 36,
+        },
+        plumbingStubOuts: [],
+      },
+      windowBucks: [
+        {
+          id: "wb1",
+          wallId: "fw1",
+          offsetAlongWallIn: 48,
+          widthIn: 36,
+          heightIn: 30, // 1080 sq in >= 820.8 sq in
+          sillHeightAboveSlabIn: 40, // <= 44"
+          isEgress: true,
+          windowWellProjectionIn: 36,
+          windowWellDepthIn: 40,
+        },
+      ],
     },
     proposedLayers: {
       framedWalls: [
         {
-          id: "pw1",
-          startPoint: { x: 0, y: inchesToEighths(4) },
-          endPoint: { x: inchesToEighths(180), y: inchesToEighths(4) },
+          id: "w_bed_1",
+          startPoint: { x: inchesToEighths(12), y: inchesToEighths(12) },
+          endPoint: { x: inchesToEighths(120), y: inchesToEighths(12) }, // 9 ft <= 10 ft
           studSize: "2x4",
           studSpacingIn: 16,
-          isFurringWall: true,
+          isFurringWall: false,
           gapToFoundationIn: 0.5,
           phase: "Framed",
         },
@@ -60,35 +90,287 @@ function createSampleProject(): BasementProject {
         {
           id: "room_bed",
           name: "Bedroom 1",
-          boundaryWallIds: ["pw1"],
+          boundaryWallIds: ["w_bed_1"],
           targetUse: "bedroom",
-          finishedCeilingHeightIn: 82, // Non-compliant (< 84")
+          finishedCeilingHeightIn: 84,
           moistureProtectionRequired: false,
           phase: "Framed",
+          hasSmokeAlarm: true,
+        },
+        {
+          id: "room_hall",
+          name: "Hallway",
+          boundaryWallIds: [],
+          targetUse: "hallway",
+          finishedCeilingHeightIn: 84,
+          moistureProtectionRequired: false,
+          phase: "Framed",
+          hasSmokeAlarm: true,
+          hasCoAlarm: true,
         },
         {
           id: "room_bath",
           name: "Basement Bathroom",
-          boundaryWallIds: ["pw1"],
+          boundaryWallIds: [],
           targetUse: "bathroom",
-          finishedCeilingHeightIn: 84,
+          finishedCeilingHeightIn: 80,
           moistureProtectionRequired: true,
           phase: "Framed",
-          hasExhaustFanCfm: 80,
+          hasExhaustFanCfm: 50,
         },
       ],
-      bathFixtures: [],
+      bathFixtures: [
+        {
+          id: "fix_toilet",
+          roomId: "room_bath",
+          type: "toilet",
+          position: { x: inchesToEighths(30), y: inchesToEighths(100) },
+          widthIn: 20,
+          depthIn: 28,
+          rotationDeg: 0,
+        },
+        {
+          id: "fix_shower",
+          roomId: "room_bath",
+          type: "shower",
+          position: { x: inchesToEighths(120), y: inchesToEighths(100) },
+          widthIn: 36,
+          depthIn: 36,
+          rotationDeg: 0,
+        },
+      ],
     },
   };
 }
 
 describe("@subgrade/rule-engine Utah 2021 IRC", () => {
-  it("flags low habitable ceiling height and long continuous wall fireblocking", () => {
-    const summary = evaluateRules(createSampleProject(), UTAH_2021_RULES);
-    expect(summary.passed).toBe(false);
-    expect(summary.errorCount).toBe(1);
-    expect(summary.warningCount).toBe(1);
-    expect(summary.findings.some((f) => f.ruleId === "utah-irc-r305-1-ceiling-height")).toBe(true);
-    expect(summary.findings.some((f) => f.ruleId === "utah-irc-r302-11-fireblocking")).toBe(true);
+  it("exports all 7 rules in UTAH_2021_RULES and passes a compliant project", () => {
+    expect(UTAH_2021_RULES).toHaveLength(7);
+    const summary = evaluateRules(createCompliantBaseProject(), UTAH_2021_RULES);
+    expect(summary.passed).toBe(true);
+    expect(summary.errorCount).toBe(0);
+    expect(summary.warningCount).toBe(0);
+    expect(summary.infoCount).toBeGreaterThan(0);
+  });
+
+  describe("utahCeilingHeightRule (R305.1)", () => {
+    it("passes when rooms, beams, soffits, and shower headroom meet minimums", () => {
+      const summary = evaluateRules(createCompliantBaseProject(), [utahCeilingHeightRule]);
+      expect(summary.errorCount).toBe(0);
+    });
+
+    it("flags low room ceilings, low beams/soffits, and obstructed 30x30 shower headroom", () => {
+      const project = createCompliantBaseProject();
+      project.proposedLayers.rooms[0]!.finishedCeilingHeightIn = 82; // bedroom < 84"
+      project.proposedLayers.rooms[2]!.finishedCeilingHeightIn = 78; // bath < 80"
+      project.existingConditions.structuralBeams[0]!.dropDepthIn = 22; // 96 - 22 = 74" < 76"
+      project.existingConditions.hvacSoffits.push({
+        id: "soffit_shower",
+        path: [
+          { x: inchesToEighths(120), y: inchesToEighths(118) },
+          { x: inchesToEighths(160), y: inchesToEighths(118) },
+        ],
+        dropDepthIn: 18, // 96 - 18 = 78" < 80" over shower
+        widthIn: 12,
+      });
+
+      const summary = evaluateRules(project, [utahCeilingHeightRule]);
+      expect(summary.passed).toBe(false);
+      expect(summary.findings.some((f) => f.entityIds.includes("room_bed"))).toBe(true);
+      expect(summary.findings.some((f) => f.entityIds.includes("room_bath"))).toBe(true);
+      expect(summary.findings.some((f) => f.entityIds.includes("b1"))).toBe(true);
+      const showerFinding = summary.findings.find(
+        (f) => f.entityIds.includes("fix_shower") && f.entityIds.includes("soffit_shower"),
+      );
+      expect(showerFinding).toBeDefined();
+      expect(showerFinding?.clearanceZone).toBeDefined();
+      expect(showerFinding?.clearanceZone?.width).toBe(inchesToEighths(30));
+      expect(showerFinding?.clearanceZone?.height).toBe(inchesToEighths(30));
+    });
+  });
+
+  describe("utahEgressWindowRule (R310)", () => {
+    it("passes with a compliant WindowBuck or WallOpening egress window", () => {
+      const project = createCompliantBaseProject();
+      const summary = evaluateRules(project, [utahEgressWindowRule]);
+      expect(summary.errorCount).toBe(0);
+      expect(summary.warningCount).toBe(0);
+
+      // Also passes via WallOpening kind="egress_window"
+      project.existingConditions.windowBucks = [];
+      project.proposedLayers.openings.push({
+        id: "op_egress",
+        wallId: "w_bed_1",
+        kind: "egress_window",
+        offsetAlongWallEighths: inchesToEighths(24),
+        widthIn: 24,
+        heightIn: 36, // 864 sq in >= 820.8
+        sillHeightIn: 42,
+      });
+      const openingSummary = evaluateRules(project, [utahEgressWindowRule]);
+      expect(openingSummary.errorCount).toBe(0);
+    });
+
+    it("flags missing egress, undersized dimensions, shallow well, and deep well ladder warning", () => {
+      const missingProject = createCompliantBaseProject();
+      missingProject.existingConditions.windowBucks = [];
+      const missingSummary = evaluateRules(missingProject, [utahEgressWindowRule]);
+      expect(missingSummary.errorCount).toBe(1);
+      expect(missingSummary.findings[0]?.entityIds).toContain("room_bed");
+
+      const badBuckProject = createCompliantBaseProject();
+      badBuckProject.existingConditions.windowBucks[0] = {
+        id: "wb_bad",
+        wallId: "fw1",
+        offsetAlongWallIn: 48,
+        widthIn: 18, // < 20
+        heightIn: 22, // < 24 and 396 < 820.8
+        sillHeightAboveSlabIn: 46, // > 44
+        isEgress: true,
+        windowWellProjectionIn: 30, // < 36
+        windowWellDepthIn: 48, // > 44 -> warning
+      };
+      const badSummary = evaluateRules(badBuckProject, [utahEgressWindowRule]);
+      expect(badSummary.errorCount).toBe(1);
+      expect(badSummary.warningCount).toBe(1);
+      expect(badSummary.findings.some((f) => f.severity === "error" && f.entityIds.includes("wb_bad"))).toBe(true);
+      expect(badSummary.findings.some((f) => f.severity === "warning" && f.entityIds.includes("wb_bad"))).toBe(true);
+    });
+  });
+
+  describe("utahFireblockingRule (R302.11)", () => {
+    it("passes for non-furring walls <= 10 ft", () => {
+      const summary = evaluateRules(createCompliantBaseProject(), [utahFireblockingRule]);
+      expect(summary.warningCount).toBe(0);
+    });
+
+    it("warns on > 10 ft runs and isFurringWall concealed spaces with sourceUrl", () => {
+      const project = createCompliantBaseProject();
+      project.proposedLayers.framedWalls.push({
+        id: "w_furring_long",
+        startPoint: { x: 0, y: inchesToEighths(4) },
+        endPoint: { x: inchesToEighths(180), y: inchesToEighths(4) }, // 15 ft
+        studSize: "2x4",
+        studSpacingIn: 16,
+        isFurringWall: true,
+        gapToFoundationIn: 0.5,
+        phase: "Framed",
+      });
+      const summary = evaluateRules(project, [utahFireblockingRule]);
+      expect(summary.warningCount).toBe(2);
+      expect(summary.findings.every((f) => Boolean(f.sourceUrl))).toBe(true);
+      expect(summary.findings.every((f) => f.entityIds.includes("w_furring_long"))).toBe(true);
+    });
+  });
+
+  describe("utahSmokeCoAlarmRule (R314/R315)", () => {
+    it("passes when bedrooms have smoke alarms and hallway/habitable has combo alarm", () => {
+      const summary = evaluateRules(createCompliantBaseProject(), [utahSmokeCoAlarmRule]);
+      expect(summary.errorCount).toBe(0);
+    });
+
+    it("errors when bedroom lacks smoke alarm or no hallway/habitable has smoke+CO alarm", () => {
+      const project = createCompliantBaseProject();
+      project.proposedLayers.rooms[0]!.hasSmokeAlarm = false;
+      project.proposedLayers.rooms[1]!.hasCoAlarm = false;
+
+      const summary = evaluateRules(project, [utahSmokeCoAlarmRule]);
+      expect(summary.errorCount).toBe(2);
+      expect(summary.findings.every((f) => f.entityIds.includes("room_bed"))).toBe(true);
+    });
+  });
+
+  describe("utahElectricalRule (NEC 110.26/210.52/210.8/210.12)", () => {
+    it("passes clear 30x36 panel space and emits GFCI, AFCI, and receptacle spacing advisories", () => {
+      const summary = evaluateRules(createCompliantBaseProject(), [utahElectricalRule]);
+      expect(summary.errorCount).toBe(0);
+      expect(summary.infoCount).toBe(3); // bedroom AFCI, bathroom GFCI, w_bed_1 >= 2 ft receptacle spacing
+    });
+
+    it("errors with clearanceZone on shallow panel depth and wall/post/fixture obstructions", () => {
+      const project = createCompliantBaseProject();
+      project.existingConditions.utilities.mainElectricalPanel!.requiredClearanceDepthIn = 30;
+      project.existingConditions.structuralPosts.push({
+        id: "post_panel",
+        position: { x: inchesToEighths(312), y: inchesToEighths(40) },
+        type: "steel_telepost",
+        diameterIn: 4,
+      });
+
+      const summary = evaluateRules(project, [utahElectricalRule]);
+      expect(summary.errorCount).toBe(2);
+      for (const err of summary.findings.filter((f) => f.severity === "error")) {
+        expect(err.clearanceZone).toBeDefined();
+        expect(err.entityIds).toContain("panel_main");
+      }
+    });
+  });
+
+  describe("utahBathroomVentilationRule (M1505.4/R303.3)", () => {
+    it("passes with >= 50 CFM fan or operable >= 3 sq ft window", () => {
+      const fanSummary = evaluateRules(createCompliantBaseProject(), [utahBathroomVentilationRule]);
+      expect(fanSummary.errorCount).toBe(0);
+
+      const winProject = createCompliantBaseProject();
+      winProject.proposedLayers.rooms[2]!.hasExhaustFanCfm = 0;
+      winProject.proposedLayers.rooms[2]!.hasOperableWindow = true;
+      const winSummary = evaluateRules(winProject, [utahBathroomVentilationRule]);
+      expect(winSummary.errorCount).toBe(0);
+    });
+
+    it("errors with sourceUrl when fan < 50 CFM and no >= 3 sq ft operable window", () => {
+      const project = createCompliantBaseProject();
+      project.proposedLayers.rooms[2]!.hasExhaustFanCfm = 0;
+      project.proposedLayers.rooms[2]!.hasOperableWindow = false;
+      const summary = evaluateRules(project, [utahBathroomVentilationRule]);
+      expect(summary.errorCount).toBe(1);
+      expect(summary.findings[0]?.sourceUrl).toBeDefined();
+      expect(summary.findings[0]?.entityIds).toContain("room_bath");
+    });
+  });
+
+  describe("utahBathroomClearanceRule (IPC 405.3.1/P2705.1)", () => {
+    it("passes when toilet side/front and shower/vanity front clearances are unobstructed", () => {
+      const summary = evaluateRules(createCompliantBaseProject(), [utahBathroomClearanceRule]);
+      expect(summary.errorCount).toBe(0);
+    });
+
+    it("flags toilet 15-inch side centerline and 21-inch front clearance obstructions", () => {
+      const project = createCompliantBaseProject();
+      // Place vanity within 15" of toilet centerline and another wall in front of toilet
+      project.proposedLayers.bathFixtures.push({
+        id: "fix_vanity_close",
+        roomId: "room_bath",
+        type: "vanity",
+        position: { x: inchesToEighths(50), y: inchesToEighths(100) }, // 20" wide toilet ends at x=50, centerline=40, right side clearance goes to x=55 -> overlaps vanity!
+        widthIn: 24,
+        depthIn: 21,
+        rotationDeg: 0,
+      });
+      project.proposedLayers.framedWalls.push({
+        id: "w_front_block",
+        startPoint: { x: inchesToEighths(20), y: inchesToEighths(140) },
+        endPoint: { x: inchesToEighths(80), y: inchesToEighths(140) }, // cuts through 21" front clearance of toilet (y=128..149)
+        studSize: "2x4",
+        studSpacingIn: 16,
+        isFurringWall: false,
+        gapToFoundationIn: 0.5,
+        phase: "Framed",
+      });
+
+      const summary = evaluateRules(project, [utahBathroomClearanceRule]);
+      expect(summary.errorCount).toBeGreaterThanOrEqual(2);
+      expect(
+        summary.findings.some(
+          (f) => f.entityIds.includes("fix_toilet") && f.entityIds.includes("fix_vanity_close"),
+        ),
+      ).toBe(true);
+      expect(
+        summary.findings.some(
+          (f) => f.entityIds.includes("fix_toilet") && f.entityIds.includes("w_front_block"),
+        ),
+      ).toBe(true);
+      expect(summary.findings.every((f) => Boolean(f.clearanceZone))).toBe(true);
+    });
   });
 });

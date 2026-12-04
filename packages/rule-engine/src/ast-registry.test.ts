@@ -280,7 +280,26 @@ describe("RulePackRegistry", () => {
     const rules = defaultRulePackRegistry.resolveRules("US-UT-SouthJordan");
     expect(rules.length).toBe(UTAH_2021_RULE_PACK.rules.length);
 
-    const summary = evaluateProject(createTestProject());
+    const project = createTestProject();
+    project.existingConditions.utilities.mainElectricalPanel = {
+      id: "ep1",
+      position: { x: inchesToEighths(180), y: inchesToEighths(24) },
+      widthIn: 20,
+      requiredClearanceDepthIn: 36,
+    };
+    project.proposedLayers.rooms[0]!.hasSmokeAlarm = true;
+    project.proposedLayers.rooms.push({
+      id: "r_hall",
+      name: "Hallway",
+      boundaryWallIds: [],
+      targetUse: "hallway",
+      finishedCeilingHeightIn: 84,
+      moistureProtectionRequired: false,
+      phase: "Framed",
+      hasSmokeAlarm: true,
+      hasCoAlarm: true,
+    });
+    const summary = evaluateProject(project);
     expect(summary.jurisdiction).toBe("US-UT-SouthJordan");
     expect(summary.passed).toBe(true);
   });
