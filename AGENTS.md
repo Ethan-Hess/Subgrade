@@ -7,6 +7,7 @@ Subgrade is an open-core TypeScript monorepo (`pnpm` workspaces) for 2D basement
 2. **Pure Core Packages:** `packages/geometry`, `packages/rule-engine`, and `packages/takeoff` must remain 100% pure TypeScript with zero DOM, React, Konva, or network dependencies.
 3. **Existing vs. Proposed Separation:** Keep `existingConditions` separate from `proposedLayers` in scene graph types and render layers.
 4. **Schema Validation:** Validate external/persisted `.subgrade.json` payloads via `zod` schemas and versioned migrations in `@subgrade/geometry`.
+5. **Design System & Tokens:** In `@subgrade/web`, use `apps/web/src/ui/` primitives and semantic `--sg-*` / `getCanvasTheme(theme)` tokens; never introduce raw hex/rgb color literals outside `apps/web/src/design-system/tokens.*`. See `.agents/skills/subgrade-design-system/SKILL.md`.
 
 ## Token-Efficient Navigation
 - **Do not read all `docs/*.md` files by default.** Start by reading only the active milestone index (`docs/milestones/M1/README.md`) and the single ticket being executed (`M1-XX-*.md`).

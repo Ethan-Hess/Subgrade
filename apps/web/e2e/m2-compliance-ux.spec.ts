@@ -41,7 +41,7 @@ test.describe("M2 Compliance UX & Canvas Focus E2E", () => {
       .first();
     await expect(r305FindingBtn).toBeVisible();
     const ariaLabel = await r305FindingBtn.getAttribute("aria-label");
-    expect(ariaLabel).toMatch(/^\[(ERROR|WARN|INFO)\]/);
+    expect(ariaLabel).toMatch(/^(Error|Warn|Info)\b/);
 
     const codeRefLink = findingsList.locator("a.finding-source-link").first();
     await expect(codeRefLink).toBeVisible();

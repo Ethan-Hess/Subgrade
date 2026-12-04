@@ -1,0 +1,150 @@
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Typography */
+  --sg-font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --sg-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Surfaces */
+  --sg-bg-app: #f1f5f9;
+  --sg-bg-canvas: #f8fafc;
+  --sg-bg-topbar: #0f172a;
+  --sg-bg-surface: #ffffff;
+  --sg-bg-surface-muted: #f8fafc;
+  --sg-bg-surface-hover: #f1f5f9;
+  --sg-bg-surface-active: #eff6ff;
+  --sg-bg-floating: rgba(255, 255, 255, 0.92);
+  --sg-bg-input: #ffffff;
+  --sg-bg-kbd: #f1f5f9;
+
+  /* Topbar / Chrome inverse surfaces */
+  --sg-topbar-text: #f8fafc;
+  --sg-topbar-muted: #94a3b8;
+  --sg-topbar-border: #1e293b;
+  --sg-topbar-control-bg: #1e293b;
+  --sg-topbar-control-hover: #334155;
+  --sg-topbar-control-border: #334155;
+
+  /* Text */
+  --sg-text-primary: #0f172a;
+  --sg-text-secondary: #334155;
+  --sg-text-muted: #64748b;
+  --sg-text-inverse: #ffffff;
+
+  /* Borders */
+  --sg-border-subtle: #e2e8f0;
+  --sg-border-default: #cbd5e1;
+  --sg-border-strong: #94a3b8;
+
+  /* Brand & Accent (Blueprint Blue) */
+  --sg-accent: #2563eb;
+  --sg-accent-hover: #1d4ed8;
+  --sg-accent-subtle: #eff6ff;
+  --sg-accent-border: #bfdbfe;
+  --sg-accent-text: #1d4ed8;
+
+  /* Semantic Status */
+  --sg-status-pass-bg: #dcfce7;
+  --sg-status-pass-border: #bbf7d0;
+  --sg-status-pass-text: #166534;
+
+  --sg-status-warn-bg: #fef9c3;
+  --sg-status-warn-border: #fde047;
+  --sg-status-warn-text: #854d0e;
+
+  --sg-status-error-bg: #fee2e2;
+  --sg-status-error-border: #fecaca;
+  --sg-status-error-text: #991b1b;
+
+  --sg-status-info-bg: #e0f2fe;
+  --sg-status-info-border: #bae6fd;
+  --sg-status-info-text: #075985;
+
+  /* Radii */
+  --sg-radius-xs: 4px;
+  --sg-radius-sm: 6px;
+  --sg-radius-md: 8px;
+  --sg-radius-lg: 10px;
+  --sg-radius-pill: 9999px;
+
+  /* Spacing */
+  --sg-space-1: 4px;
+  --sg-space-2: 8px;
+  --sg-space-3: 12px;
+  --sg-space-4: 16px;
+  --sg-space-5: 20px;
+  --sg-space-6: 24px;
+
+  /* Shadows */
+  --sg-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --sg-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
+  --sg-shadow-focus: 0 0 0 2px rgba(37, 99, 235, 0.25);
+
+  /* Motion */
+  --sg-transition-fast: 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --sg-bg-app: #090d16;
+  --sg-bg-canvas: #0f172a;
+  --sg-bg-topbar: #0b1120;
+  --sg-bg-surface: #111827;
+  --sg-bg-surface-muted: #172033;
+  --sg-bg-surface-hover: #1e293b;
+  --sg-bg-surface-active: rgba(37, 99, 235, 0.18);
+  --sg-bg-floating: rgba(17, 24, 39, 0.92);
+  --sg-bg-input: #0f172a;
+  --sg-bg-kbd: #1e293b;
+
+  /* Topbar */
+  --sg-topbar-text: #f8fafc;
+  --sg-topbar-muted: #94a3b8;
+  --sg-topbar-border: #1e293b;
+  --sg-topbar-control-bg: #1e293b;
+  --sg-topbar-control-hover: #334155;
+  --sg-topbar-control-border: #334155;
+
+  /* Text */
+  --sg-text-primary: #f1f5f9;
+  --sg-text-secondary: #cbd5e1;
+  --sg-text-muted: #94a3b8;
+  --sg-text-inverse: #0f172a;
+
+  /* Borders */
+  --sg-border-subtle: #1e293b;
+  --sg-border-default: #334155;
+  --sg-border-strong: #475569;
+
+  /* Brand & Accent */
+  --sg-accent: #3b82f6;
+  --sg-accent-hover: #60a5fa;
+  --sg-accent-subtle: rgba(59, 130, 246, 0.16);
+  --sg-accent-border: rgba(59, 130, 246, 0.45);
+  --sg-accent-text: #93c5fd;
+
+  /* Semantic Status */
+  --sg-status-pass-bg: rgba(22, 101, 52, 0.35);
+  --sg-status-pass-border: rgba(34, 197, 94, 0.4);
+  --sg-status-pass-text: #86efac;
+
+  --sg-status-warn-bg: rgba(133, 77, 14, 0.35);
+  --sg-status-warn-border: rgba(234, 179, 8, 0.4);
+  --sg-status-warn-text: #fde047;
+
+  --sg-status-error-bg: rgba(153, 27, 27, 0.35);
+  --sg-status-error-border: rgba(239, 68, 68, 0.45);
+  --sg-status-error-text: #fca5a5;
+
+  --sg-status-info-bg: rgba(7, 89, 133, 0.35);
+  --sg-status-info-border: rgba(56, 189, 248, 0.4);
+  --sg-status-info-text: #7dd3fc;
+
+  /* Shadows */
+  --sg-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --sg-shadow-md: 0 6px 16px rgba(0, 0, 0, 0.45), 0 1px 4px rgba(0, 0, 0, 0.3);
+  --sg-shadow-focus: 0 0 0 2px rgba(59, 130, 246, 0.4);
+}

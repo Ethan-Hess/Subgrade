@@ -9,6 +9,7 @@
     "build": "tsc -p tsconfig.json --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint:tokens": "node scripts/check-tokens.mjs",
     "test": "vitest run src --passWithNoTests",
     "test:e2e": "playwright test"
   },

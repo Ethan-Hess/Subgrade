@@ -15,10 +15,13 @@ import { ProjectMenu } from "./components/ProjectMenu.js";
 import { findEntityRefById } from "./components/PropertyInspector.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { Toolbar } from "./components/Toolbar.js";
+import { useTheme } from "./design-system/useTheme.js";
 import { useAutosave } from "./persistence/useAutosave.js";
 import {
+  BATH_FIXTURE_PRESETS,
   DEFAULT_FIXTURE_PRESET_ID,
   DEFAULT_OPENING_PRESET_ID,
+  OPENING_PRESETS,
 } from "./presets/cadPresets.js";
 import { SAMPLE_UTAH_PROJECT } from "./sampleProject.js";
 import {
@@ -26,6 +29,17 @@ import {
   editorReducer,
 } from "./state/editorReducer.js";
 import { useKeyboardShortcuts } from "./state/useKeyboardShortcuts.js";
+import {
+  Button,
+  FloatingBar,
+  IconButton,
+  IconMagnet,
+  IconMoon,
+  IconRedo,
+  IconSun,
+  IconUndo,
+  Select,
+} from "./ui/index.js";
 
 function createSeedEditorState() {
   const reconciledRooms = reconcileRooms(SAMPLE_UTAH_PROJECT);
@@ -39,6 +53,7 @@ function createSeedEditorState() {
 }
 
 export function App() {
+  const { theme, toggleTheme } = useTheme();
   const [state, dispatch] = useReducer(editorReducer, undefined, createSeedEditorState);
   const [cursor, setCursor] = useState<Point2D>({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
@@ -148,6 +163,29 @@ export function App() {
             onImportError={setImportError}
           />
 
+          <div className="topbar-history" role="group" aria-label="History">
+            <IconButton
+              size="sm"
+              className="topbar-icon-btn"
+              disabled={state.past.length === 0}
+              aria-label="Undo"
+              title="Undo (Cmd/Ctrl+Z)"
+              onClick={() => dispatch({ type: "UNDO" })}
+            >
+              <IconUndo />
+            </IconButton>
+            <IconButton
+              size="sm"
+              className="topbar-icon-btn"
+              disabled={state.future.length === 0}
+              aria-label="Redo"
+              title="Redo (Cmd/Ctrl+Shift+Z)"
+              onClick={() => dispatch({ type: "REDO" })}
+            >
+              <IconRedo />
+            </IconButton>
+          </div>
+
           <label className="control-group">
             <span>Phase</span>
             <select
@@ -168,80 +206,94 @@ export function App() {
             </select>
           </label>
 
-          <div className="snap-toggle" role="group" aria-label="Grid Snap">
-            <button
-              type="button"
-              className={state.snapStepEighths === COARSE_SNAP_EIGHTHS ? "active" : ""}
-              onClick={() =>
-                dispatch({ type: "SET_SNAP_STEP", snapStepEighths: COARSE_SNAP_EIGHTHS })
-              }
-            >
-              Snap 1&quot;
-            </button>
-            <button
-              type="button"
-              className={state.snapStepEighths === FINE_SNAP_EIGHTHS ? "active" : ""}
-              onClick={() =>
-                dispatch({ type: "SET_SNAP_STEP", snapStepEighths: FINE_SNAP_EIGHTHS })
-              }
-            >
-              Snap 1/4&quot;
-            </button>
-          </div>
-
-          <div className="readout">
-            <span>
-              X: {formatArchitectural(cursor.x)} · Y: {formatArchitectural(cursor.y)}
-            </span>
-            <span>{Math.round(zoom * 100)}%</span>
-          </div>
+          <IconButton
+            size="sm"
+            className="topbar-icon-btn"
+            aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
+            title={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
+            onClick={toggleTheme}
+          >
+            {theme === "light" ? <IconMoon /> : <IconSun />}
+          </IconButton>
         </div>
       </header>
 
       {importError && (
         <div className="import-error-banner" role="alert">
           <span>{importError}</span>
-          <button
-            type="button"
-            className="btn-secondary-sm"
-            onClick={() => setImportError(null)}
-          >
+          <Button variant="secondary" size="sm" onClick={() => setImportError(null)}>
             Dismiss
-          </button>
+          </Button>
         </div>
       )}
 
       <main className="workspace">
         <Toolbar
           activeTool={state.activeTool}
-          canUndo={state.past.length > 0}
-          canRedo={state.future.length > 0}
-          anchorSnapEnabled={state.anchorSnapEnabled}
           selectedEntity={state.selectedEntity}
-          openingPresetId={openingPresetId}
-          fixturePresetId={fixturePresetId}
-          onSelectOpeningPreset={setOpeningPresetId}
-          onSelectFixturePreset={setFixturePresetId}
           dispatch={dispatch}
         />
-        <BasementCanvas
-          project={state.present}
-          activeTool={state.activeTool}
-          selectedEntity={state.selectedEntity}
-          activePhaseFilter={state.activePhaseFilter}
-          snapStepEighths={state.snapStepEighths}
-          anchorSnapEnabled={state.anchorSnapEnabled}
-          openingPresetId={openingPresetId}
-          fixturePresetId={fixturePresetId}
-          highlightedEntityIds={highlightedEntityIds}
-          findings={compliance.findings}
-          hoveredFinding={hoveredFinding}
-          focusRequest={focusRequest}
-          cancelDraftSignal={cancelDraftSignal}
-          dispatch={dispatch}
-          onCursorMove={handleCursorMove}
-          onZoomChange={handleZoomChange}
-        />
+
+        <div className="canvas-stage">
+          {(state.activeTool === "opening" || state.activeTool === "bath_fixture") && (
+            <div className="canvas-floating-top">
+              <FloatingBar>
+                {state.activeTool === "opening" ? (
+                  <>
+                    <span className="floating-bar-label">Opening Preset</span>
+                    <Select
+                      aria-label="Opening Preset"
+                      value={openingPresetId}
+                      onChange={(e) => setOpeningPresetId(e.target.value)}
+                    >
+                      {OPENING_PRESETS.map((preset) => (
+                        <option key={preset.id} value={preset.id}>
+                          {preset.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </>
+                ) : (
+                  <>
+                    <span className="floating-bar-label">Fixture Preset</span>
+                    <Select
+                      aria-label="Fixture Preset"
+                      value={fixturePresetId}
+                      onChange={(e) => setFixturePresetId(e.target.value)}
+                    >
+                      {BATH_FIXTURE_PRESETS.map((preset) => (
+                        <option key={preset.id} value={preset.id}>
+                          {preset.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </>
+                )}
+              </FloatingBar>
+            </div>
+          )}
+
+          <BasementCanvas
+            project={state.present}
+            theme={theme}
+            activeTool={state.activeTool}
+            selectedEntity={state.selectedEntity}
+            activePhaseFilter={state.activePhaseFilter}
+            snapStepEighths={state.snapStepEighths}
+            anchorSnapEnabled={state.anchorSnapEnabled}
+            openingPresetId={openingPresetId}
+            fixturePresetId={fixturePresetId}
+            highlightedEntityIds={highlightedEntityIds}
+            findings={compliance.findings}
+            hoveredFinding={hoveredFinding}
+            focusRequest={focusRequest}
+            cancelDraftSignal={cancelDraftSignal}
+            dispatch={dispatch}
+            onCursorMove={handleCursorMove}
+            onZoomChange={handleZoomChange}
+          />
+        </div>
+
         <Sidebar
           project={state.present}
           selectedEntity={state.selectedEntity}
@@ -254,6 +306,51 @@ export function App() {
           onHoverFinding={setHoveredFinding}
         />
       </main>
+
+      <footer className="statusbar">
+        <div className="statusbar-left">
+          <div className="sg-segmented" role="group" aria-label="Grid Snap">
+            <button
+              type="button"
+              className={`sg-segmented__btn ${state.snapStepEighths === COARSE_SNAP_EIGHTHS ? "active" : ""}`}
+              onClick={() =>
+                dispatch({ type: "SET_SNAP_STEP", snapStepEighths: COARSE_SNAP_EIGHTHS })
+              }
+            >
+              Snap 1&quot;
+            </button>
+            <button
+              type="button"
+              className={`sg-segmented__btn ${state.snapStepEighths === FINE_SNAP_EIGHTHS ? "active" : ""}`}
+              onClick={() =>
+                dispatch({ type: "SET_SNAP_STEP", snapStepEighths: FINE_SNAP_EIGHTHS })
+              }
+            >
+              Snap 1/4&quot;
+            </button>
+          </div>
+
+          <IconButton
+            size="sm"
+            active={state.anchorSnapEnabled}
+            aria-label="Toggle Anchor Snapping"
+            title="Toggle Endpoint / Midpoint / Face Snapping"
+            onClick={() => dispatch({ type: "TOGGLE_ANCHOR_SNAP" })}
+          >
+            <IconMagnet />
+          </IconButton>
+          <span className="statusbar-hint">
+            {state.anchorSnapEnabled ? "Anchors On" : "Anchors Off"}
+          </span>
+        </div>
+
+        <div className="readout">
+          <span>
+            X: {formatArchitectural(cursor.x)} · Y: {formatArchitectural(cursor.y)}
+          </span>
+          <span>{Math.round(zoom * 100)}%</span>
+        </div>
+      </footer>
     </div>
   );
 }

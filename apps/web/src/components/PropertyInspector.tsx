@@ -14,6 +14,7 @@ import {
 } from "@subgrade/geometry";
 import { BATH_FIXTURE_PRESETS } from "../presets/cadPresets.js";
 import type { EditorAction, SelectedEntityRef } from "../state/editorReducer.js";
+import { Kbd, PanelSection } from "../ui/index.js";
 import { parseArchitecturalLength } from "../utils/architecturalInput.js";
 
 interface PropertyInspectorProps {
@@ -285,6 +286,19 @@ export function PropertyInspector({
             </ul>
           )}
         </section>
+
+        <PanelSection title="Quick Shortcuts">
+          <div className="shortcut-grid">
+            <div className="shortcut-item"><span>Select</span><Kbd>V</Kbd></div>
+            <div className="shortcut-item"><span>Framed Wall</span><Kbd>W</Kbd></div>
+            <div className="shortcut-item"><span>Foundation</span><Kbd>F</Kbd></div>
+            <div className="shortcut-item"><span>Opening</span><Kbd>D</Kbd></div>
+            <div className="shortcut-item"><span>Bath Fixture</span><Kbd>B</Kbd></div>
+            <div className="shortcut-item"><span>Measure</span><Kbd>M</Kbd></div>
+            <div className="shortcut-item"><span>Pan</span><Kbd>H</Kbd></div>
+            <div className="shortcut-item"><span>Cancel</span><Kbd>Esc</Kbd></div>
+          </div>
+        </PanelSection>
       </div>
     );
   }

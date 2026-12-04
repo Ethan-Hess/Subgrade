@@ -66,11 +66,12 @@ describe("Sidebar compliance accessibility & source links", () => {
     expect(html).toContain('aria-controls="sidebar-panel-compliance"');
     expect(html).toContain('role="tabpanel"');
     expect(html).toContain('aria-labelledby="sidebar-tab-compliance"');
+    expect(html).toContain('id="sidebar-tab-takeoff"');
     expect(html).toContain("1 ERROR");
-    expect(html).toContain("[ERROR]");
-    expect(html).toContain("[WARN]");
-    expect(html).toContain("[INFO]");
-    expect(html).toContain('aria-label="[ERROR] 2021 IRC R305.1: Ceiling height 82&quot; is below 84&quot; minimum."');
+    expect(html).toContain("sg-badge--error");
+    expect(html).toContain("sg-badge--warning");
+    expect(html).toContain("sg-badge--info");
+    expect(html).toContain('aria-label="Error 2021 IRC R305.1: Ceiling height 82&quot; is below 84&quot; minimum."');
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
     expect(html).toContain("Code Reference ↗");

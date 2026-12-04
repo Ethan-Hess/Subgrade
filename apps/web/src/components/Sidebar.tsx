@@ -3,9 +3,12 @@ import type { BasementProject } from "@subgrade/geometry";
 import type { ComplianceSummary, RuleFinding } from "@subgrade/rule-engine";
 import type { BinPack1DResult, BinPack2DResult, PriceBook } from "@subgrade/takeoff";
 import type { EditorAction, SelectedEntityRef } from "../state/editorReducer.js";
+import { Badge, PanelSection, type BadgeTone } from "../ui/index.js";
 import { PropertyInspector } from "./PropertyInspector.js";
 
-type SidebarTab = "inspector" | "compliance";
+type SidebarTab = "inspector" | "compliance" | "takeoff";
+
+const TAB_ORDER: readonly SidebarTab[] = ["inspector", "compliance", "takeoff"];
 
 interface SidebarProps {
   project: BasementProject;
@@ -19,10 +22,16 @@ interface SidebarProps {
   onHoverFinding?: (finding: RuleFinding | null) => void;
 }
 
-function severityTag(severity: RuleFinding["severity"]): string {
-  if (severity === "error") return "[ERROR]";
-  if (severity === "warning") return "[WARN]";
-  return "[INFO]";
+function severityLabel(severity: RuleFinding["severity"]): string {
+  if (severity === "error") return "Error";
+  if (severity === "warning") return "Warn";
+  return "Info";
+}
+
+function severityTone(severity: RuleFinding["severity"]): BadgeTone {
+  if (severity === "error") return "error";
+  if (severity === "warning") return "warning";
+  return "info";
 }
 
 function isSafeHttpUrl(url: string | undefined): url is string {
@@ -43,8 +52,11 @@ export function Sidebar({
 }: SidebarProps) {
   const [activeTab, setActiveTab] = useState<SidebarTab>("compliance");
   const prevSelectionRef = useRef<SelectedEntityRef>(null);
-  const inspectorTabRef = useRef<HTMLButtonElement>(null);
-  const complianceTabRef = useRef<HTMLButtonElement>(null);
+  const tabRefs = useRef<Record<SidebarTab, HTMLButtonElement | null>>({
+    inspector: null,
+    compliance: null,
+    takeoff: null,
+  });
 
   useEffect(() => {
     const prev = prevSelectionRef.current;
@@ -60,14 +72,11 @@ export function Sidebar({
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
-      const nextTab: SidebarTab =
-        activeTab === "inspector" ? "compliance" : "inspector";
+      const idx = TAB_ORDER.indexOf(activeTab);
+      const delta = e.key === "ArrowRight" ? 1 : -1;
+      const nextTab = TAB_ORDER[(idx + delta + TAB_ORDER.length) % TAB_ORDER.length]!;
       setActiveTab(nextTab);
-      if (nextTab === "inspector") {
-        inspectorTabRef.current?.focus();
-      } else {
-        complianceTabRef.current?.focus();
-      }
+      tabRefs.current[nextTab]?.focus();
     }
   };
 
@@ -80,7 +89,9 @@ export function Sidebar({
         onKeyDown={handleTabKeyDown}
       >
         <button
-          ref={inspectorTabRef}
+          ref={(el) => {
+            tabRefs.current.inspector = el;
+          }}
           id="sidebar-tab-inspector"
           type="button"
           role="tab"
@@ -93,7 +104,9 @@ export function Sidebar({
           Inspector
         </button>
         <button
-          ref={complianceTabRef}
+          ref={(el) => {
+            tabRefs.current.compliance = el;
+          }}
           id="sidebar-tab-compliance"
           type="button"
           role="tab"
@@ -105,9 +118,24 @@ export function Sidebar({
         >
           Compliance ({compliance.errorCount + compliance.warningCount})
         </button>
+        <button
+          ref={(el) => {
+            tabRefs.current.takeoff = el;
+          }}
+          id="sidebar-tab-takeoff"
+          type="button"
+          role="tab"
+          aria-controls="sidebar-panel-takeoff"
+          aria-selected={activeTab === "takeoff"}
+          tabIndex={activeTab === "takeoff" ? 0 : -1}
+          className={`sidebar-tab ${activeTab === "takeoff" ? "active" : ""}`}
+          onClick={() => setActiveTab("takeoff")}
+        >
+          Takeoff
+        </button>
       </div>
 
-      {activeTab === "inspector" ? (
+      {activeTab === "inspector" && (
         <div
           id="sidebar-panel-inspector"
           role="tabpanel"
@@ -119,7 +147,9 @@ export function Sidebar({
             dispatch={dispatch}
           />
         </div>
-      ) : (
+      )}
+
+      {activeTab === "compliance" && (
         <div
           id="sidebar-panel-compliance"
           role="tabpanel"
@@ -128,17 +158,17 @@ export function Sidebar({
           <section className="panel">
             <div className="panel-header">
               <h2>Utah 2021 IRC Compliance</h2>
-              <span
+              <Badge
                 role="status"
                 aria-live="polite"
-                className={`badge ${compliance.passed ? "badge-ok" : "badge-err"}`}
+                tone={compliance.passed ? "pass" : "error"}
               >
                 {compliance.passed
                   ? "PASSED"
                   : `${compliance.errorCount} ${compliance.errorCount === 1 ? "ERROR" : "ERRORS"}`}
-              </span>
+              </Badge>
             </div>
-            <p className="muted" role="status">
+            <p className="muted tabular-nums" role="status">
               Checked in {compliance.durationMs.toFixed(2)} ms · {compliance.warningCount} warning(s)
             </p>
             <ul className="findings-list" aria-label="Compliance findings">
@@ -158,7 +188,7 @@ export function Sidebar({
                   <button
                     type="button"
                     className="finding-btn"
-                    aria-label={`${severityTag(finding.severity)} ${finding.codeReference}: ${finding.message}`}
+                    aria-label={`${severityLabel(finding.severity)} ${finding.codeReference}: ${finding.message}`}
                     onClick={() => {
                       onSelectFinding(finding);
                       if (finding.entityIds.length > 0) {
@@ -167,7 +197,10 @@ export function Sidebar({
                     }}
                   >
                     <div className="finding-title">
-                      <strong>{severityTag(finding.severity)}</strong> · {finding.codeReference}
+                      <Badge tone={severityTone(finding.severity)}>
+                        {severityLabel(finding.severity)}
+                      </Badge>
+                      <span className="finding-code-ref">{finding.codeReference}</span>
                     </div>
                     <p>{finding.message}</p>
                   </button>
@@ -189,38 +222,47 @@ export function Sidebar({
               ))}
             </ul>
           </section>
+        </div>
+      )}
 
-          <section className="panel">
-            <h2>Takeoff &amp; Nesting Preview</h2>
+      {activeTab === "takeoff" && (
+        <div
+          id="sidebar-panel-takeoff"
+          role="tabpanel"
+          aria-labelledby="sidebar-tab-takeoff"
+          className="takeoff-panel-stack"
+        >
+          <PanelSection title="Takeoff & Nesting Preview">
             <div className="stat-grid">
               <div className="stat-card">
                 <span className="stat-label">1D Lumber (10&apos; SPF)</span>
-                <strong>{lumberPack.totalBoards} boards</strong>
-                <span className="muted">{lumberPack.wastePercent.toFixed(1)}% waste</span>
+                <strong className="tabular-nums">{lumberPack.totalBoards} boards</strong>
+                <span className="muted tabular-nums">
+                  {lumberPack.wastePercent.toFixed(1)}% waste
+                </span>
               </div>
               <div className="stat-card">
                 <span className="stat-label">2D Drywall (4x8)</span>
-                <strong>{drywallPack.totalSheets} sheets</strong>
-                <span className="muted">
+                <strong className="tabular-nums">{drywallPack.totalSheets} sheets</strong>
+                <span className="muted tabular-nums">
                   {drywallPack.scrapEfficiencyPercent.toFixed(1)}% utilization
                 </span>
               </div>
             </div>
-          </section>
+          </PanelSection>
 
-          <section className="panel">
-            <h2>Utah Price Book ({priceBook.region})</h2>
+          <PanelSection title={`Utah Price Book (${priceBook.region})`}>
             <ul className="price-list">
               {priceBook.items.slice(0, 5).map((item) => (
                 <li key={item.sku}>
                   <span>{item.name}</span>
-                  <strong>
+                  <strong className="tabular-nums">
                     ${item.unitPrice.toFixed(2)}/{item.unit}
                   </strong>
                 </li>
               ))}
             </ul>
-          </section>
+          </PanelSection>
         </div>
       )}
     </aside>

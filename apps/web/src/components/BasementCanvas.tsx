@@ -43,6 +43,7 @@ import type {
   SelectedEntityRef,
 } from "../state/editorReducer.js";
 import { parseArchitecturalLength } from "../utils/architecturalInput.js";
+import { getCanvasTheme, type ThemeMode } from "../design-system/tokens.js";
 import { FixtureShape } from "./canvas/FixtureShape.js";
 import { OpeningShape } from "./canvas/OpeningShape.js";
 import {
@@ -55,6 +56,7 @@ import {
 
 interface BasementCanvasProps {
   project: BasementProject;
+  theme?: ThemeMode;
   activeTool: CadTool;
   selectedEntity: SelectedEntityRef;
   activePhaseFilter: ConstructionPhase | "All";
@@ -71,16 +73,6 @@ interface BasementCanvasProps {
   onCursorMove: (point: Point2D) => void;
   onZoomChange: (scale: number) => void;
 }
-
-const ROOM_FILL_BY_USE: Record<RoomUse, string> = {
-  habitable: "rgba(59, 130, 246, 0.08)",
-  bedroom: "rgba(99, 102, 241, 0.10)",
-  bathroom: "rgba(20, 184, 166, 0.12)",
-  laundry: "rgba(14, 165, 233, 0.10)",
-  hallway: "rgba(148, 163, 184, 0.10)",
-  utility: "rgba(245, 158, 11, 0.10)",
-  storage: "rgba(100, 116, 139, 0.10)",
-};
 
 function getFixtureCenterEighths(
   position: Point2D,
@@ -202,6 +194,7 @@ function findOpeningHostTarget(
 
 export function BasementCanvas({
   project,
+  theme = "light",
   activeTool,
   selectedEntity,
   activePhaseFilter,
@@ -218,6 +211,7 @@ export function BasementCanvas({
   onCursorMove,
   onZoomChange,
 }: BasementCanvasProps) {
+  const canvasTheme = getCanvasTheme(theme);
   const containerRef = useRef<HTMLDivElement>(null);
   const numericInputRef = useRef<HTMLInputElement>(null);
   const lastRawWorldRef = useRef<Point2D | null>(null);
@@ -971,7 +965,7 @@ export function BasementCanvas({
             <Line
               key={line.key}
               points={line.points}
-              stroke={line.major ? "#cbd5e1" : "#e2e8f0"}
+              stroke={line.major ? canvasTheme.gridMajor : canvasTheme.gridMinor}
               strokeWidth={line.major ? 1 : 0.5}
               perfectDrawEnabled={false}
             />
@@ -989,9 +983,9 @@ export function BasementCanvas({
                 key={fw.id}
                 points={fw.path.flatMap((pt) => [toPx(pt.x), toPx(pt.y)])}
                 closed={isClosed}
-                stroke={isSelected ? "#2563eb" : "#334155"}
+                stroke={isSelected ? canvasTheme.selection : canvasTheme.foundationStroke}
                 strokeWidth={fw.thicknessIn * PX_PER_INCH}
-                fill={isClosed ? "#f8fafc" : undefined}
+                fill={isClosed ? canvasTheme.foundationFill : undefined}
                 onClick={(e) => {
                   if (!isSelectMode) return;
                   e.cancelBubble = true;
@@ -1011,7 +1005,7 @@ export function BasementCanvas({
               <Line
                 key={soffit.id}
                 points={soffit.path.flatMap((pt) => [toPx(pt.x), toPx(pt.y)])}
-                stroke={isSelected ? "rgba(37, 99, 235, 0.45)" : "rgba(59, 130, 246, 0.25)"}
+                stroke={isSelected ? canvasTheme.selectionSoft : canvasTheme.soffitStroke}
                 strokeWidth={soffit.widthIn * PX_PER_INCH}
                 dash={[8, 6]}
                 onClick={(e) => {
@@ -1033,7 +1027,7 @@ export function BasementCanvas({
               <Line
                 key={beam.id}
                 points={beam.path.flatMap((pt) => [toPx(pt.x), toPx(pt.y)])}
-                stroke={isSelected ? "#2563eb" : "#92400e"}
+                stroke={isSelected ? canvasTheme.selection : canvasTheme.beamStroke}
                 strokeWidth={beam.widthIn * PX_PER_INCH}
                 opacity={0.55}
                 onClick={(e) => {
@@ -1057,8 +1051,8 @@ export function BasementCanvas({
                 x={toPx(post.position.x)}
                 y={toPx(post.position.y)}
                 radius={Math.max(4, (post.diameterIn / 2) * PX_PER_INCH * 2)}
-                fill="#475569"
-                stroke={isSelected ? "#2563eb" : "#0f172a"}
+                fill={canvasTheme.postFill}
+                stroke={isSelected ? canvasTheme.selection : canvasTheme.postStroke}
                 strokeWidth={isSelected ? 2.5 : 1.5}
                 draggable={isSelectMode}
                 onClick={(e) => {
@@ -1099,8 +1093,8 @@ export function BasementCanvas({
                 x={toPx(stub.position.x)}
                 y={toPx(stub.position.y)}
                 radius={6}
-                fill="#0284c7"
-                stroke={isSelected ? "#2563eb" : "#0369a1"}
+                fill={canvasTheme.stubFill}
+                stroke={isSelected ? canvasTheme.selection : canvasTheme.stubStroke}
                 strokeWidth={isSelected ? 2.5 : 1.5}
                 draggable={isSelectMode}
                 onClick={(e) => {
@@ -1138,12 +1132,12 @@ export function BasementCanvas({
               y={toPx(panel.position.y)}
               width={panel.widthIn * PX_PER_INCH}
               height={10}
-              fill="#eab308"
+              fill={canvasTheme.panelFill}
               stroke={
                 selectedEntity?.kind === "electrical_panel" &&
                 selectedEntity.id === panel.id
-                  ? "#2563eb"
-                  : "#854d0e"
+                  ? canvasTheme.selection
+                  : canvasTheme.panelStroke
               }
               strokeWidth={
                 selectedEntity?.kind === "electrical_panel" &&
@@ -1210,8 +1204,8 @@ export function BasementCanvas({
                   y={-5}
                   width={widthPx}
                   height={10}
-                  fill="#bae6fd"
-                  stroke={isSelected ? "#2563eb" : "#0284c7"}
+                  fill={canvasTheme.buckFill}
+                  stroke={isSelected ? canvasTheme.selection : canvasTheme.buckStroke}
                   strokeWidth={isSelected ? 2 : 1}
                 />
                 {buck.isEgress && buck.windowWellProjectionIn && (
@@ -1220,10 +1214,10 @@ export function BasementCanvas({
                     y={-5 - buck.windowWellProjectionIn * PX_PER_INCH}
                     width={widthPx}
                     height={buck.windowWellProjectionIn * PX_PER_INCH}
-                    stroke="#0284c7"
+                    stroke={canvasTheme.openingSwingStroke}
                     strokeWidth={1}
                     dash={[4, 4]}
-                    fill="rgba(14, 165, 233, 0.08)"
+                    fill={canvasTheme.openingSwingFill}
                   />
                 )}
               </Group>
@@ -1239,8 +1233,8 @@ export function BasementCanvas({
                 x={toPx(pt.x)}
                 y={toPx(pt.y)}
                 radius={6}
-                fill="#ffffff"
-                stroke="#2563eb"
+                fill={canvasTheme.handleFill}
+                stroke={canvasTheme.handleStroke}
                 strokeWidth={2}
                 draggable
                 onDragEnd={(e) => {
@@ -1299,8 +1293,8 @@ export function BasementCanvas({
                 <Line
                   points={room.polygon.flatMap((pt) => [toPx(pt.x), toPx(pt.y)])}
                   closed
-                  fill={ROOM_FILL_BY_USE[room.targetUse]}
-                  stroke={isSelected ? "#2563eb" : undefined}
+                  fill={canvasTheme.roomFills[room.targetUse]}
+                  stroke={isSelected ? canvasTheme.selection : undefined}
                   strokeWidth={isSelected ? 2 : 0}
                 />
                 <Text
@@ -1311,7 +1305,7 @@ export function BasementCanvas({
                   text={`${room.name}\n${areaLabel}${areaLabel ? " · " : ""}CLG ${clgFormatted}`}
                   fontSize={12}
                   lineHeight={1.3}
-                  fill="#1e293b"
+                  fill={canvasTheme.roomLabelText}
                   listening={false}
                 />
               </Group>
@@ -1334,7 +1328,7 @@ export function BasementCanvas({
                   toPx(wall.endPoint.x),
                   toPx(wall.endPoint.y),
                 ]}
-                stroke={isSelected ? "#2563eb" : "#0f172a"}
+                stroke={isSelected ? canvasTheme.selection : canvasTheme.proposedWallStroke}
                 strokeWidth={thicknessIn * PX_PER_INCH}
                 lineCap="square"
                 opacity={dimmed ? 0.35 : 1}
@@ -1364,8 +1358,8 @@ export function BasementCanvas({
                     x={toPx(pt.x)}
                     y={toPx(pt.y)}
                     radius={6}
-                    fill="#ffffff"
-                    stroke="#2563eb"
+                    fill={canvasTheme.handleFill}
+                    stroke={canvasTheme.handleStroke}
                     strokeWidth={2}
                     draggable
                     onDragEnd={(e) => {
@@ -1398,6 +1392,7 @@ export function BasementCanvas({
               opening={opening}
               framedWalls={project.proposedLayers.framedWalls}
               foundationWalls={project.existingConditions.foundationWalls}
+              canvasTheme={canvasTheme}
               isSelected={
                 selectedEntity?.kind === "opening" && selectedEntity.id === opening.id
               }
@@ -1412,6 +1407,7 @@ export function BasementCanvas({
             <FixtureShape
               key={fixture.id}
               fixture={fixture}
+              canvasTheme={canvasTheme}
               isSelected={
                 selectedEntity?.kind === "bath_fixture" &&
                 selectedEntity.id === fixture.id
@@ -1432,17 +1428,17 @@ export function BasementCanvas({
                 y={toPx(panel.position.y) + 10}
                 width={Math.max(30, panel.widthIn) * PX_PER_INCH}
                 height={panel.requiredClearanceDepthIn * PX_PER_INCH}
-                fill="rgba(234, 179, 8, 0.10)"
-                stroke="#ca8a04"
-                strokeWidth={1}
-                dash={[5, 4]}
+                fill={canvasTheme.measureFill}
+                stroke={canvasTheme.measureStroke}
+                strokeWidth={1.5}
+                dash={[6, 4]}
               />
               <Text
                 x={toPx(panel.position.x) - 10}
                 y={toPx(panel.position.y) + 16}
                 text={`NEC 30"x36"`}
                 fontSize={10}
-                fill="#854d0e"
+                fill={canvasTheme.measureText}
               />
             </Group>
           )}
@@ -1457,7 +1453,7 @@ export function BasementCanvas({
                 key={`err-room-${room.id}`}
                 points={room.polygon.flatMap((pt) => [toPx(pt.x), toPx(pt.y)])}
                 closed
-                stroke="#dc2626"
+                stroke={canvasTheme.violationStroke}
                 strokeWidth={2.5}
                 dash={[6, 4]}
               />
@@ -1477,7 +1473,7 @@ export function BasementCanvas({
                   toPx(wall.endPoint.x),
                   toPx(wall.endPoint.y),
                 ]}
-                stroke="#dc2626"
+                stroke={canvasTheme.violationStroke}
                 strokeWidth={8}
                 opacity={0.45}
               />
@@ -1489,7 +1485,7 @@ export function BasementCanvas({
               <Line
                 key={`err-beam-${beam.id}`}
                 points={beam.path.flatMap((pt) => [toPx(pt.x), toPx(pt.y)])}
-                stroke="#dc2626"
+                stroke={canvasTheme.violationStroke}
                 strokeWidth={beam.widthIn * PX_PER_INCH + 4}
                 opacity={0.4}
               />
@@ -1501,7 +1497,7 @@ export function BasementCanvas({
               <Line
                 key={`err-soff-${soffit.id}`}
                 points={soffit.path.flatMap((pt) => [toPx(pt.x), toPx(pt.y)])}
-                stroke="#dc2626"
+                stroke={canvasTheme.violationStroke}
                 strokeWidth={soffit.widthIn * PX_PER_INCH + 4}
                 opacity={0.35}
               />
@@ -1518,7 +1514,7 @@ export function BasementCanvas({
                 x={toPx(fixture.position.x)}
                 y={toPx(fixture.position.y)}
                 radius={Math.max(fixture.widthIn, fixture.depthIn) * PX_PER_INCH * 0.65}
-                stroke="#dc2626"
+                stroke={canvasTheme.violationStroke}
                 strokeWidth={2.5}
                 dash={[6, 4]}
               />
@@ -1537,7 +1533,7 @@ export function BasementCanvas({
                 x={pos.x}
                 y={pos.y}
                 radius={(opening.widthIn * PX_PER_INCH) / 2 + 6}
-                stroke="#dc2626"
+                stroke={canvasTheme.violationStroke}
                 strokeWidth={2.5}
                 dash={[5, 3]}
               />
@@ -1550,7 +1546,7 @@ export function BasementCanvas({
               y={toPx(panel.position.y) - 6}
               width={panel.widthIn * PX_PER_INCH + 12}
               height={16}
-              stroke="#dc2626"
+              stroke={canvasTheme.violationStroke}
               strokeWidth={2.5}
               dash={[5, 3]}
             />
@@ -1565,7 +1561,7 @@ export function BasementCanvas({
                 x={toPx(post.position.x)}
                 y={toPx(post.position.y)}
                 radius={r}
-                stroke="#dc2626"
+                stroke={canvasTheme.violationStroke}
                 strokeWidth={2.5}
                 dash={[5, 3]}
               />
@@ -1580,7 +1576,7 @@ export function BasementCanvas({
                 x={toPx(stub.position.x)}
                 y={toPx(stub.position.y)}
                 radius={11}
-                stroke="#dc2626"
+                stroke={canvasTheme.violationStroke}
                 strokeWidth={2.5}
                 dash={[5, 3]}
               />
@@ -1603,7 +1599,7 @@ export function BasementCanvas({
                   y={-9}
                   width={widthPx + 8}
                   height={18}
-                  stroke="#dc2626"
+                  stroke={canvasTheme.violationStroke}
                   strokeWidth={2.5}
                   dash={[5, 3]}
                 />
@@ -1623,18 +1619,22 @@ export function BasementCanvas({
                   hoveredFinding.clearanceZone === finding.clearanceZone));
             const isWarning = finding.severity === "warning";
             const isInfo = finding.severity === "info";
-            const stroke = isInfo ? "#2563eb" : isWarning ? "#d97706" : "#dc2626";
+            const stroke = isInfo
+              ? canvasTheme.selection
+              : isWarning
+                ? canvasTheme.warningStroke
+                : canvasTheme.violationStroke;
             const fill = isInfo
               ? isHovered
-                ? "rgba(37, 99, 235, 0.24)"
-                : "rgba(37, 99, 235, 0.12)"
+                ? canvasTheme.infoFillHover
+                : canvasTheme.infoFill
               : isWarning
                 ? isHovered
-                  ? "rgba(217, 119, 6, 0.26)"
-                  : "rgba(217, 119, 6, 0.14)"
+                  ? canvasTheme.warningFillHover
+                  : canvasTheme.warningFill
                 : isHovered
-                  ? "rgba(220, 38, 38, 0.28)"
-                  : "rgba(220, 38, 38, 0.14)";
+                  ? canvasTheme.violationFillHover
+                  : canvasTheme.violationFill;
             return (
               <Group
                 key={`cz-${finding.ruleId}-${idx}`}
@@ -1672,7 +1672,7 @@ export function BasementCanvas({
             <>
               <Line
                 points={foundationDraft.flatMap((pt) => [toPx(pt.x), toPx(pt.y)])}
-                stroke="#2563eb"
+                stroke={canvasTheme.selection}
                 strokeWidth={8 * PX_PER_INCH}
                 opacity={0.4}
               />
@@ -1682,7 +1682,7 @@ export function BasementCanvas({
                   x={toPx(pt.x)}
                   y={toPx(pt.y)}
                   radius={4}
-                  fill="#2563eb"
+                  fill={canvasTheme.selection}
                 />
               ))}
             </>
@@ -1706,7 +1706,7 @@ export function BasementCanvas({
                 <Group>
                   <Line
                     points={[x1, y1, x2, y2]}
-                    stroke={isMeasure ? "#d97706" : "#2563eb"}
+                    stroke={isMeasure ? canvasTheme.warningStroke : canvasTheme.selection}
                     strokeWidth={isMeasure ? 2 : 3.5 * PX_PER_INCH}
                     opacity={isMeasure ? 1 : 0.45}
                     dash={[6, 4]}
@@ -1717,7 +1717,7 @@ export function BasementCanvas({
                     width={76}
                     height={18}
                     rx={4}
-                    fill="#0f172a"
+                    fill={canvasTheme.proposedWallStroke}
                     opacity={0.88}
                   />
                   <Text
@@ -1727,7 +1727,7 @@ export function BasementCanvas({
                     align="center"
                     text={label}
                     fontSize={11}
-                    fill="#ffffff"
+                    fill={canvasTheme.handleFill}
                   />
                 </Group>
               );
@@ -1764,6 +1764,7 @@ export function BasementCanvas({
                 opening={previewOpening}
                 framedWalls={project.proposedLayers.framedWalls}
                 foundationWalls={project.existingConditions.foundationWalls}
+                canvasTheme={canvasTheme}
                 isPreview
               />
             );
@@ -1782,6 +1783,7 @@ export function BasementCanvas({
                   depthIn: preset.depthIn,
                   rotationDeg: 0,
                 }}
+                canvasTheme={canvasTheme}
                 isPreview
               />
             );
@@ -1799,7 +1801,7 @@ export function BasementCanvas({
                   y={sy - 5}
                   width={10}
                   height={10}
-                  stroke="#16a34a"
+                  stroke={canvasTheme.snapEndpoint}
                   strokeWidth={2}
                 />
               );
@@ -1809,7 +1811,7 @@ export function BasementCanvas({
                 <Line
                   points={[sx, sy - 6, sx + 5.5, sy + 4.5, sx - 5.5, sy + 4.5]}
                   closed
-                  stroke="#0284c7"
+                  stroke={canvasTheme.snapMidpoint}
                   strokeWidth={2}
                 />
               );
@@ -1819,15 +1821,15 @@ export function BasementCanvas({
                 <Line
                   points={[sx, sy - 6, sx + 6, sy, sx, sy + 6, sx - 6, sy]}
                   closed
-                  stroke="#9333ea"
+                  stroke={canvasTheme.snapFace}
                   strokeWidth={2}
                 />
               );
             }
             return (
               <Group>
-                <Line points={[sx - 6, sy, sx + 6, sy]} stroke="#64748b" strokeWidth={1.2} />
-                <Line points={[sx, sy - 6, sx, sy + 6]} stroke="#64748b" strokeWidth={1.2} />
+                <Line points={[sx - 6, sy, sx + 6, sy]} stroke={canvasTheme.snapCrosshair} strokeWidth={1.2} />
+                <Line points={[sx, sy - 6, sx, sy + 6]} stroke={canvasTheme.snapCrosshair} strokeWidth={1.2} />
               </Group>
             );
           })()}
