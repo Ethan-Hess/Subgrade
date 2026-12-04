@@ -8,9 +8,9 @@ import {
   type ConstructionPhase,
   type Point2D,
 } from "@subgrade/geometry";
-import { UTAH_2021_RULES, evaluateRules, type RuleFinding } from "@subgrade/rule-engine";
+import { defaultRulePackRegistry, type RuleFinding } from "@subgrade/rule-engine";
 import { UTAH_PRICE_BOOK, pack1DLumber, pack2DDrywallSheets } from "@subgrade/takeoff";
-import { BasementCanvas } from "./components/BasementCanvas.js";
+import { BasementCanvas, type FocusRequest } from "./components/BasementCanvas.js";
 import { ProjectMenu } from "./components/ProjectMenu.js";
 import { findEntityRefById } from "./components/PropertyInspector.js";
 import { Sidebar } from "./components/Sidebar.js";
@@ -46,6 +46,8 @@ export function App() {
   const [openingPresetId, setOpeningPresetId] = useState(DEFAULT_OPENING_PRESET_ID);
   const [fixturePresetId, setFixturePresetId] = useState(DEFAULT_FIXTURE_PRESET_ID);
   const [importError, setImportError] = useState<string | null>(null);
+  const [hoveredFinding, setHoveredFinding] = useState<RuleFinding | null>(null);
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
 
   const { status: autosaveStatus } = useAutosave({
     present: state.present,
@@ -64,13 +66,16 @@ export function App() {
   });
 
   const compliance = useMemo(
-    () => evaluateRules(state.present, UTAH_2021_RULES),
+    () => defaultRulePackRegistry.evaluate(state.present),
     [state.present],
   );
 
   const highlightedEntityIds = useMemo(
-    () => compliance.findings.flatMap((finding) => finding.entityIds),
-    [compliance.findings],
+    () =>
+      hoveredFinding
+        ? hoveredFinding.entityIds
+        : compliance.findings.flatMap((finding) => finding.entityIds),
+    [compliance.findings, hoveredFinding],
   );
 
   const lumberPack = useMemo(
@@ -100,10 +105,18 @@ export function App() {
   const handleSelectFinding = useCallback(
     (finding: RuleFinding) => {
       const firstId = finding.entityIds[0];
-      if (!firstId) return;
-      const ref = findEntityRefById(state.present, firstId);
-      if (ref) {
-        dispatch({ type: "SELECT_ENTITY", entity: ref });
+      if (firstId) {
+        const ref = findEntityRefById(state.present, firstId);
+        if (ref) {
+          dispatch({ type: "SELECT_ENTITY", entity: ref });
+        }
+      }
+      if (finding.entityIds.length > 0 || finding.clearanceZone) {
+        setFocusRequest((prev) => ({
+          entityIds: finding.entityIds,
+          clearanceZone: finding.clearanceZone,
+          nonce: (prev?.nonce ?? 0) + 1,
+        }));
       }
     },
     [state.present],
@@ -211,6 +224,9 @@ export function App() {
           openingPresetId={openingPresetId}
           fixturePresetId={fixturePresetId}
           highlightedEntityIds={highlightedEntityIds}
+          findings={compliance.findings}
+          hoveredFinding={hoveredFinding}
+          focusRequest={focusRequest}
           cancelDraftSignal={cancelDraftSignal}
           dispatch={dispatch}
           onCursorMove={setCursor}
@@ -225,6 +241,7 @@ export function App() {
           drywallPack={drywallPack}
           priceBook={UTAH_PRICE_BOOK}
           onSelectFinding={handleSelectFinding}
+          onHoverFinding={setHoveredFinding}
         />
       </main>
     </div>

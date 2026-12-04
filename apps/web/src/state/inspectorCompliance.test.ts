@@ -4,7 +4,8 @@ import {
   reconcileRooms,
   type BasementProject,
 } from "@subgrade/geometry";
-import { UTAH_2021_RULES, evaluateRules } from "@subgrade/rule-engine";
+import { defaultRulePackRegistry } from "@subgrade/rule-engine";
+import { computeFocusBoundsPx, computeFocusViewport } from "../components/canvas/focusViewport.js";
 import {
   computeResizedWallEndPoint,
   findEntityRefById,
@@ -59,7 +60,7 @@ describe("@subgrade/web inspector & live compliance wiring", () => {
   it("recalculates Utah IRC compliance immediately when inspector edits Room or FramedWall", () => {
     let state = createInitialEditorState(createReconciledSampleProject());
 
-    const initialCompliance = evaluateRules(state.present, UTAH_2021_RULES);
+    const initialCompliance = defaultRulePackRegistry.evaluate(state.present);
     expect(
       initialCompliance.findings.some(
         (f) => f.ruleId === "utah-irc-r305-1-ceiling-height" && f.entityIds.includes("room_living"),
@@ -73,7 +74,7 @@ describe("@subgrade/web inspector & live compliance wiring", () => {
       patch: { finishedCeilingHeightIn: 82 },
     });
 
-    const afterLower = evaluateRules(state.present, UTAH_2021_RULES);
+    const afterLower = defaultRulePackRegistry.evaluate(state.present);
     expect(
       afterLower.findings.some(
         (f) =>
@@ -85,7 +86,7 @@ describe("@subgrade/web inspector & live compliance wiring", () => {
 
     // Undo restores compliant 94" ceiling height
     state = editorReducer(state, { type: "UNDO" });
-    const afterUndo = evaluateRules(state.present, UTAH_2021_RULES);
+    const afterUndo = defaultRulePackRegistry.evaluate(state.present);
     expect(
       afterUndo.findings.some(
         (f) => f.ruleId === "utah-irc-r305-1-ceiling-height" && f.entityIds.includes("room_living"),
@@ -103,5 +104,39 @@ describe("@subgrade/web inspector & live compliance wiring", () => {
       studSpacingIn: 24,
       phase: "Drywall & Insulation",
     });
+  });
+
+  it("computes focus bounds and viewport for target entities and clearanceZone", () => {
+    const project = createReconciledSampleProject();
+    const bounds = computeFocusBoundsPx(project, {
+      entityIds: ["room_living"],
+      clearanceZone: {
+        x: inchesToEighths(120),
+        y: inchesToEighths(120),
+        width: inchesToEighths(30),
+        height: inchesToEighths(36),
+        label: "Panel clearance",
+      },
+    });
+    expect(bounds).not.toBeNull();
+    expect(bounds!.maxX).toBeGreaterThan(bounds!.minX);
+    expect(bounds!.maxY).toBeGreaterThan(bounds!.minY);
+
+    const viewport = computeFocusViewport(
+      project,
+      {
+        entityIds: [],
+        clearanceZone: {
+          x: inchesToEighths(120),
+          y: inchesToEighths(120),
+          width: inchesToEighths(30),
+          height: inchesToEighths(36),
+        },
+      },
+      { width: 900, height: 640 },
+    );
+    expect(viewport).not.toBeNull();
+    expect(viewport!.scale).toBeGreaterThanOrEqual(0.45);
+    expect(viewport!.scale).toBeLessThanOrEqual(2.2);
   });
 });

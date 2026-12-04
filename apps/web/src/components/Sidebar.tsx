@@ -16,6 +16,7 @@ interface SidebarProps {
   drywallPack: BinPack2DResult;
   priceBook: PriceBook;
   onSelectFinding: (finding: RuleFinding) => void;
+  onHoverFinding?: (finding: RuleFinding | null) => void;
 }
 
 function severityTag(severity: RuleFinding["severity"]): string {
@@ -33,6 +34,7 @@ export function Sidebar({
   drywallPack,
   priceBook,
   onSelectFinding,
+  onHoverFinding,
 }: SidebarProps) {
   const [activeTab, setActiveTab] = useState<SidebarTab>("compliance");
   const prevSelectionRef = useRef<SelectedEntityRef>(null);
@@ -78,29 +80,57 @@ export function Sidebar({
           <section className="panel">
             <div className="panel-header">
               <h2>Utah 2021 IRC Compliance</h2>
-              <span className={`badge ${compliance.passed ? "badge-ok" : "badge-err"}`}>
+              <span
+                role="status"
+                aria-live="polite"
+                className={`badge ${compliance.passed ? "badge-ok" : "badge-err"}`}
+              >
                 {compliance.passed ? "PASSED" : `${compliance.errorCount} ERROR`}
               </span>
             </div>
-            <p className="muted">
+            <p className="muted" role="status">
               Checked in {compliance.durationMs.toFixed(2)} ms · {compliance.warningCount} warning(s)
             </p>
-            <ul className="findings-list">
+            <ul className="findings-list" aria-label="Compliance findings">
               {compliance.findings.map((finding, idx) => (
                 <li
                   key={`${finding.ruleId}-${idx}`}
                   className={`finding finding-${finding.severity}`}
+                  onMouseEnter={() => onHoverFinding?.(finding)}
+                  onMouseLeave={() => onHoverFinding?.(null)}
                 >
                   <button
                     type="button"
                     className="finding-btn"
-                    onClick={() => onSelectFinding(finding)}
+                    aria-label={`${severityTag(finding.severity)} ${finding.codeReference}: ${finding.message}`}
+                    onClick={() => {
+                      onSelectFinding(finding);
+                      if (finding.entityIds.length > 0) {
+                        setActiveTab("inspector");
+                      }
+                    }}
+                    onFocus={() => onHoverFinding?.(finding)}
+                    onBlur={() => onHoverFinding?.(null)}
                   >
                     <div className="finding-title">
                       <strong>{severityTag(finding.severity)}</strong> · {finding.codeReference}
                     </div>
                     <p>{finding.message}</p>
                   </button>
+                  {finding.sourceUrl && (
+                    <div className="finding-actions">
+                      <a
+                        href={finding.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="finding-source-link"
+                        aria-label={`View code reference for ${finding.codeReference} (opens in new tab)`}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        Code Reference ↗
+                      </a>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

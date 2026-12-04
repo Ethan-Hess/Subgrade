@@ -24,6 +24,13 @@ import {
   type SnapKind,
   type WallOpening,
 } from "@subgrade/geometry";
+import type { RuleFinding } from "@subgrade/rule-engine";
+import {
+  computeFocusViewport,
+  resolveOpeningCenterPx,
+  type FocusRequest,
+} from "./canvas/focusViewport.js";
+export type { FocusRequest };
 import {
   getBathFixturePreset,
   getOpeningPreset,
@@ -48,6 +55,9 @@ interface BasementCanvasProps {
   openingPresetId: string;
   fixturePresetId: string;
   highlightedEntityIds?: readonly string[];
+  findings?: readonly RuleFinding[];
+  hoveredFinding?: RuleFinding | null;
+  focusRequest?: FocusRequest | null;
   cancelDraftSignal?: number;
   dispatch: (action: EditorAction) => void;
   onCursorMove: (point: Point2D) => void;
@@ -199,6 +209,9 @@ export function BasementCanvas({
   openingPresetId,
   fixturePresetId,
   highlightedEntityIds = [],
+  findings = [],
+  hoveredFinding = null,
+  focusRequest = null,
   cancelDraftSignal = 0,
   dispatch,
   onCursorMove,
@@ -246,6 +259,20 @@ export function BasementCanvas({
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+
+  const lastHandledFocusNonceRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!focusRequest || lastHandledFocusNonceRef.current === focusRequest.nonce) {
+      return;
+    }
+    lastHandledFocusNonceRef.current = focusRequest.nonce;
+    const viewport = computeFocusViewport(project, focusRequest, size);
+    if (!viewport) return;
+    setScale(viewport.scale);
+    onZoomChange(viewport.scale);
+    setStagePos({ x: viewport.x, y: viewport.y });
+  }, [focusRequest, onZoomChange, project, size]);
 
   // Cancel active drafts when tool changes or Escape signal fires
   useEffect(() => {
@@ -1398,6 +1425,102 @@ export function BasementCanvas({
               />
             ) : null,
           )}
+
+          {project.proposedLayers.bathFixtures.map((fixture) => {
+            if (!highlightSet.has(fixture.id)) {
+              return null;
+            }
+            return (
+              <Circle
+                key={`err-fixture-${fixture.id}`}
+                x={toPx(fixture.position.x)}
+                y={toPx(fixture.position.y)}
+                radius={Math.max(fixture.widthIn, fixture.depthIn) * PX_PER_INCH * 0.65}
+                stroke="#dc2626"
+                strokeWidth={2.5}
+                dash={[6, 4]}
+              />
+            );
+          })}
+
+          {project.proposedLayers.openings.map((opening) => {
+            if (!highlightSet.has(opening.id)) {
+              return null;
+            }
+            const pos = resolveOpeningCenterPx(opening, project);
+            if (!pos) return null;
+            return (
+              <Circle
+                key={`err-opening-${opening.id}`}
+                x={pos.x}
+                y={pos.y}
+                radius={(opening.widthIn * PX_PER_INCH) / 2 + 6}
+                stroke="#dc2626"
+                strokeWidth={2.5}
+                dash={[5, 3]}
+              />
+            );
+          })}
+
+          {panel && highlightSet.has(panel.id) && (
+            <Rect
+              x={toPx(panel.position.x) - 6}
+              y={toPx(panel.position.y) - 6}
+              width={panel.widthIn * PX_PER_INCH + 12}
+              height={16}
+              stroke="#dc2626"
+              strokeWidth={2.5}
+              dash={[5, 3]}
+            />
+          )}
+
+          {/* Diagnostic ClearanceZone overlays from compliance findings */}
+          {findings.map((finding, idx) => {
+            if (!finding.clearanceZone) return null;
+            const zone = finding.clearanceZone;
+            const isHovered =
+              hoveredFinding !== null &&
+              hoveredFinding !== undefined &&
+              (hoveredFinding === finding ||
+                (hoveredFinding.ruleId === finding.ruleId &&
+                  hoveredFinding.clearanceZone === finding.clearanceZone));
+            const isWarning = finding.severity === "warning";
+            const isInfo = finding.severity === "info";
+            const stroke = isInfo ? "#2563eb" : isWarning ? "#d97706" : "#dc2626";
+            const fill = isInfo
+              ? isHovered
+                ? "rgba(37, 99, 235, 0.24)"
+                : "rgba(37, 99, 235, 0.12)"
+              : isWarning
+                ? isHovered
+                  ? "rgba(217, 119, 6, 0.26)"
+                  : "rgba(217, 119, 6, 0.14)"
+                : isHovered
+                  ? "rgba(220, 38, 38, 0.28)"
+                  : "rgba(220, 38, 38, 0.14)";
+            return (
+              <Group key={`cz-${finding.ruleId}-${idx}`}>
+                <Rect
+                  x={toPx(zone.x)}
+                  y={toPx(zone.y)}
+                  width={toPx(zone.width)}
+                  height={toPx(zone.height)}
+                  fill={fill}
+                  stroke={stroke}
+                  strokeWidth={isHovered ? 2.5 : 1.5}
+                  dash={[6, 4]}
+                />
+                <Text
+                  x={toPx(zone.x) + 4}
+                  y={toPx(zone.y) + 4}
+                  text={zone.label ?? finding.codeReference}
+                  fontSize={10}
+                  fontStyle="bold"
+                  fill={stroke}
+                />
+              </Group>
+            );
+          })}
         </Layer>
 
         {/* Layer 5: Active Tool Ghost Preview & Snap Reticle */}
