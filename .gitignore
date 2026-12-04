@@ -16,6 +16,8 @@ build/
 *.log
 .vite/
 coverage/
+test-results/
+playwright-report/
 
 # OS / Editor
 .DS_Store

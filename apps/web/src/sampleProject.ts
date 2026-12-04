@@ -120,6 +120,7 @@ export const SAMPLE_UTAH_PROJECT: BasementProject = {
         phase: "Framed",
       },
     ],
+    openings: [],
     rooms: [
       {
         id: "room_living",

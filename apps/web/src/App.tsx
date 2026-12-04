@@ -1,28 +1,76 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useReducer, useState } from "react";
 import {
   COARSE_SNAP_EIGHTHS,
   CONSTRUCTION_PHASES,
   FINE_SNAP_EIGHTHS,
   formatArchitectural,
+  reconcileRooms,
   type ConstructionPhase,
-  type EighthInches,
   type Point2D,
 } from "@subgrade/geometry";
-import { UTAH_2021_RULES, evaluateRules } from "@subgrade/rule-engine";
+import { UTAH_2021_RULES, evaluateRules, type RuleFinding } from "@subgrade/rule-engine";
 import { UTAH_PRICE_BOOK, pack1DLumber, pack2DDrywallSheets } from "@subgrade/takeoff";
 import { BasementCanvas } from "./components/BasementCanvas.js";
+import { ProjectMenu } from "./components/ProjectMenu.js";
+import { findEntityRefById } from "./components/PropertyInspector.js";
 import { Sidebar } from "./components/Sidebar.js";
+import { Toolbar } from "./components/Toolbar.js";
+import { useAutosave } from "./persistence/useAutosave.js";
+import {
+  DEFAULT_FIXTURE_PRESET_ID,
+  DEFAULT_OPENING_PRESET_ID,
+} from "./presets/cadPresets.js";
 import { SAMPLE_UTAH_PROJECT } from "./sampleProject.js";
+import {
+  createInitialEditorState,
+  editorReducer,
+} from "./state/editorReducer.js";
+import { useKeyboardShortcuts } from "./state/useKeyboardShortcuts.js";
+
+function createSeedEditorState() {
+  const reconciledRooms = reconcileRooms(SAMPLE_UTAH_PROJECT);
+  return createInitialEditorState({
+    ...SAMPLE_UTAH_PROJECT,
+    proposedLayers: {
+      ...SAMPLE_UTAH_PROJECT.proposedLayers,
+      rooms: reconciledRooms,
+    },
+  });
+}
 
 export function App() {
-  const [activePhase, setActivePhase] = useState<ConstructionPhase>("Framed");
-  const [snapStep, setSnapStep] = useState<EighthInches>(COARSE_SNAP_EIGHTHS);
+  const [state, dispatch] = useReducer(editorReducer, undefined, createSeedEditorState);
   const [cursor, setCursor] = useState<Point2D>({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
+  const [cancelDraftSignal, setCancelDraftSignal] = useState(0);
+  const [openingPresetId, setOpeningPresetId] = useState(DEFAULT_OPENING_PRESET_ID);
+  const [fixturePresetId, setFixturePresetId] = useState(DEFAULT_FIXTURE_PRESET_ID);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  const { status: autosaveStatus } = useAutosave({
+    present: state.present,
+    dispatch,
+  });
+
+  const handleCancelDraft = useCallback(() => {
+    setCancelDraftSignal((n) => n + 1);
+  }, []);
+
+  useKeyboardShortcuts({
+    dispatch,
+    selectedEntity: state.selectedEntity,
+    activeTool: state.activeTool,
+    onCancelDraft: handleCancelDraft,
+  });
 
   const compliance = useMemo(
-    () => evaluateRules(SAMPLE_UTAH_PROJECT, UTAH_2021_RULES),
-    [],
+    () => evaluateRules(state.present, UTAH_2021_RULES),
+    [state.present],
+  );
+
+  const highlightedEntityIds = useMemo(
+    () => compliance.findings.flatMap((finding) => finding.entityIds),
+    [compliance.findings],
   );
 
   const lumberPack = useMemo(
@@ -49,21 +97,46 @@ export function App() {
     [],
   );
 
+  const handleSelectFinding = useCallback(
+    (finding: RuleFinding) => {
+      const firstId = finding.entityIds[0];
+      if (!firstId) return;
+      const ref = findEntityRefById(state.present, firstId);
+      if (ref) {
+        dispatch({ type: "SELECT_ENTITY", entity: ref });
+      }
+    },
+    [state.present],
+  );
+
   return (
     <div className="app-shell">
       <header className="topbar">
         <div className="brand">
           <strong>Subgrade</strong>
-          <span className="muted">{SAMPLE_UTAH_PROJECT.metadata.address}</span>
+          <span className="muted">{state.present.metadata.address}</span>
         </div>
 
         <div className="controls">
+          <ProjectMenu
+            project={state.present}
+            autosaveStatus={autosaveStatus}
+            dispatch={dispatch}
+            onImportError={setImportError}
+          />
+
           <label className="control-group">
             <span>Phase</span>
             <select
-              value={activePhase}
-              onChange={(e) => setActivePhase(e.target.value as ConstructionPhase)}
+              value={state.activePhaseFilter}
+              onChange={(e) =>
+                dispatch({
+                  type: "SET_PHASE_FILTER",
+                  phase: e.target.value as ConstructionPhase | "All",
+                })
+              }
             >
+              <option value="All">All</option>
               {CONSTRUCTION_PHASES.map((phase) => (
                 <option key={phase} value={phase}>
                   {phase}
@@ -75,15 +148,19 @@ export function App() {
           <div className="snap-toggle" role="group" aria-label="Grid Snap">
             <button
               type="button"
-              className={snapStep === COARSE_SNAP_EIGHTHS ? "active" : ""}
-              onClick={() => setSnapStep(COARSE_SNAP_EIGHTHS)}
+              className={state.snapStepEighths === COARSE_SNAP_EIGHTHS ? "active" : ""}
+              onClick={() =>
+                dispatch({ type: "SET_SNAP_STEP", snapStepEighths: COARSE_SNAP_EIGHTHS })
+              }
             >
               Snap 1&quot;
             </button>
             <button
               type="button"
-              className={snapStep === FINE_SNAP_EIGHTHS ? "active" : ""}
-              onClick={() => setSnapStep(FINE_SNAP_EIGHTHS)}
+              className={state.snapStepEighths === FINE_SNAP_EIGHTHS ? "active" : ""}
+              onClick={() =>
+                dispatch({ type: "SET_SNAP_STEP", snapStepEighths: FINE_SNAP_EIGHTHS })
+              }
             >
               Snap 1/4&quot;
             </button>
@@ -98,18 +175,56 @@ export function App() {
         </div>
       </header>
 
+      {importError && (
+        <div className="import-error-banner" role="alert">
+          <span>{importError}</span>
+          <button
+            type="button"
+            className="btn-secondary-sm"
+            onClick={() => setImportError(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       <main className="workspace">
+        <Toolbar
+          activeTool={state.activeTool}
+          canUndo={state.past.length > 0}
+          canRedo={state.future.length > 0}
+          anchorSnapEnabled={state.anchorSnapEnabled}
+          selectedEntity={state.selectedEntity}
+          openingPresetId={openingPresetId}
+          fixturePresetId={fixturePresetId}
+          onSelectOpeningPreset={setOpeningPresetId}
+          onSelectFixturePreset={setFixturePresetId}
+          dispatch={dispatch}
+        />
         <BasementCanvas
-          project={SAMPLE_UTAH_PROJECT}
-          snapStepEighths={snapStep}
+          project={state.present}
+          activeTool={state.activeTool}
+          selectedEntity={state.selectedEntity}
+          activePhaseFilter={state.activePhaseFilter}
+          snapStepEighths={state.snapStepEighths}
+          anchorSnapEnabled={state.anchorSnapEnabled}
+          openingPresetId={openingPresetId}
+          fixturePresetId={fixturePresetId}
+          highlightedEntityIds={highlightedEntityIds}
+          cancelDraftSignal={cancelDraftSignal}
+          dispatch={dispatch}
           onCursorMove={setCursor}
           onZoomChange={setZoom}
         />
         <Sidebar
+          project={state.present}
+          selectedEntity={state.selectedEntity}
+          dispatch={dispatch}
           compliance={compliance}
           lumberPack={lumberPack}
           drywallPack={drywallPack}
           priceBook={UTAH_PRICE_BOOK}
+          onSelectFinding={handleSelectFinding}
         />
       </main>
     </div>
