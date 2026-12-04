@@ -3,6 +3,7 @@ import { createDocument } from "@subgrade/geometry";
 import { SAMPLE_UTAH_PROJECT } from "../sampleProject.js";
 import {
   createBlankProject,
+  createIndexedDbStorageAdapter,
   createMemoryStorageAdapter,
   exportProjectToJson,
   importProjectFromJson,
@@ -96,5 +97,89 @@ describe("@subgrade/web projectStorage & JSON I/O", () => {
 
     await adapter.deleteSavedDocument(blank.id);
     expect(await adapter.listSavedProjects()).toHaveLength(1);
+  });
+
+  it("falls back to most recent valid document sorted by updatedAtIso descending and handles blocked IndexedDB", async () => {
+    const older = createDocument(SAMPLE_UTAH_PROJECT);
+    older.updatedAtIso = "2026-01-01T00:00:00.000Z";
+    const newerProj = createBlankProject();
+    newerProj.id = "proj_newer";
+    const newer = createDocument(newerProj);
+    newer.updatedAtIso = "2026-06-01T00:00:00.000Z";
+    const corrupt = { schemaVersion: 1, project: { id: "corrupt_doc" } };
+
+    const originalIndexedDb = globalThis.indexedDB;
+    try {
+      // 1. Blocked open request rejects cleanly
+      (globalThis as { indexedDB: unknown }).indexedDB = {
+        open: () => {
+          const req: Record<string, unknown> = {};
+          queueMicrotask(() => {
+            if (typeof req.onblocked === "function") {
+              (req.onblocked as () => void)();
+            }
+          });
+          return req;
+        },
+      };
+      const blockedAdapter = createIndexedDbStorageAdapter("blocked_db");
+      await expect(blockedAdapter.loadActiveDocument()).rejects.toThrow(/blocked/i);
+
+      // 2. Fallback skips corrupt entries and picks newest updatedAtIso
+      (globalThis as { indexedDB: unknown }).indexedDB = {
+        open: () => {
+          const req: Record<string, unknown> = {};
+          const mockDb = {
+            objectStoreNames: { contains: () => true },
+            close: () => {},
+            transaction: () => {
+              const tx: Record<string, unknown> = {
+                objectStore: (name: string) => ({
+                  get: () => {
+                    const r: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      r.result = name === "meta" ? undefined : undefined;
+                      if (typeof r.onsuccess === "function") {
+                        (r.onsuccess as () => void)();
+                      }
+                    });
+                    return r;
+                  },
+                  getAll: () => {
+                    const r: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      r.result = [corrupt, older, newer];
+                      if (typeof r.onsuccess === "function") {
+                        (r.onsuccess as () => void)();
+                      }
+                      queueMicrotask(() => {
+                        if (typeof tx.oncomplete === "function") {
+                          (tx.oncomplete as () => void)();
+                        }
+                      });
+                    });
+                    return r;
+                  },
+                }),
+              };
+              return tx;
+            },
+          };
+          queueMicrotask(() => {
+            req.result = mockDb;
+            if (typeof req.onsuccess === "function") {
+              (req.onsuccess as () => void)();
+            }
+          });
+          return req;
+        },
+      };
+
+      const adapter = createIndexedDbStorageAdapter("fallback_db");
+      const loaded = await adapter.loadActiveDocument();
+      expect(loaded?.project.id).toBe("proj_newer");
+    } finally {
+      (globalThis as { indexedDB: unknown }).indexedDB = originalIndexedDb;
+    }
   });
 });
