@@ -62,19 +62,31 @@ export class RulePackRegistry {
   resolveRules(jurisdiction: string): readonly RuleDefinition[] {
     const leaf = this.resolvePack(jurisdiction);
     if (!leaf) {
-      return [];
+      throw new Error(`No rule pack registered for jurisdiction "${jurisdiction}"`);
     }
 
     const chain: RulePack[] = [];
     const visited = new Set<string>();
     let current: RulePack | undefined = leaf;
 
-    while (current && !visited.has(current.jurisdiction)) {
+    while (current) {
+      if (visited.has(current.jurisdiction)) {
+        throw new Error(
+          `Jurisdiction inheritance cycle detected involving "${current.jurisdiction}"`,
+        );
+      }
       visited.add(current.jurisdiction);
       chain.push(current);
-      current = current.baseJurisdiction
-        ? this.resolvePack(current.baseJurisdiction)
-        : undefined;
+      if (!current.baseJurisdiction) {
+        break;
+      }
+      const parent = this.resolvePack(current.baseJurisdiction);
+      if (!parent) {
+        throw new Error(
+          `Unknown baseJurisdiction "${current.baseJurisdiction}" referenced by "${current.jurisdiction}"`,
+        );
+      }
+      current = parent;
     }
 
     // Apply from root base pack down to most specific child pack.

@@ -23,6 +23,7 @@ import type {
 } from "./types.js";
 
 const MIN_PANEL_CLEARANCE_WIDTH_IN = 30;
+const MIN_PANEL_CLEARANCE_DEPTH_IN = 36;
 const WINDOW_BUCK_PROXIMITY_MARGIN_IN = 12;
 
 function nowMs(): number {
@@ -39,7 +40,7 @@ function appendToMapArray<T>(map: Map<string, T[]>, key: string, value: T): void
   }
 }
 
-function pointToSegmentDistanceEighths(pt: Point2D, a: Point2D, b: Point2D): number {
+export function pointToSegmentDistanceEighths(pt: Point2D, a: Point2D, b: Point2D): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const lenSq = dx * dx + dy * dy;
@@ -84,15 +85,15 @@ function isPointNearPolygon(
   return false;
 }
 
-function getPolylinePointAtDistance(
+function getPolylinePointAndNormalAtDistance(
   path: readonly Point2D[],
   targetDistEighths: number,
-): Point2D | null {
+): { point: Point2D; normal: { x: number; y: number } } | null {
   if (path.length === 0) {
     return null;
   }
   if (path.length === 1) {
-    return path[0]!;
+    return { point: path[0]!, normal: { x: 0, y: 0 } };
   }
   let remaining = Math.max(0, targetDistEighths);
   for (let i = 0; i < path.length - 1; i += 1) {
@@ -105,20 +106,35 @@ function getPolylinePointAtDistance(
     if (remaining <= segLen) {
       const t = remaining / segLen;
       return {
-        x: Math.round(a.x + (b.x - a.x) * t),
-        y: Math.round(a.y + (b.y - a.y) * t),
+        point: {
+          x: Math.round(a.x + (b.x - a.x) * t),
+          y: Math.round(a.y + (b.y - a.y) * t),
+        },
+        normal: {
+          x: -(b.y - a.y) / segLen,
+          y: (b.x - a.x) / segLen,
+        },
       };
     }
     remaining -= segLen;
   }
-  return path[path.length - 1]!;
+  const prev = path[path.length - 2]!;
+  const last = path[path.length - 1]!;
+  const lastLen = distanceEighths(prev, last);
+  return {
+    point: last,
+    normal:
+      lastLen > 0
+        ? { x: -(last.y - prev.y) / lastLen, y: (last.x - prev.x) / lastLen }
+        : { x: 0, y: 0 },
+  };
 }
 
 /**
  * Transforms a fixture-local rectangle `(lx, ly, lw, lh)` into world-space
  * axis-aligned `ClearanceZone` coordinates in integer `EighthInches`.
  */
-function transformFixtureLocalBox(
+export function transformFixtureLocalBox(
   origin: Point2D,
   rotationDeg: 0 | 90 | 180 | 270,
   lx: EighthInches,
@@ -237,6 +253,66 @@ export function segmentIntersectsBox(a: Point2D, b: Point2D, box: ClearanceZone)
 }
 
 /**
+ * Returns the physical thickness in inches of a `FramedWall` based on its stud size.
+ */
+export function getFramedWallThicknessIn(wall: Pick<FramedWall, "studSize">): number {
+  return wall.studSize === "2x6" ? 5.5 : 3.5;
+}
+
+function expandBoxByEighths(box: ClearanceZone, expandEighths: number): ClearanceZone {
+  if (expandEighths <= 0 || box.width <= 0 || box.height <= 0) {
+    return box;
+  }
+  return {
+    ...box,
+    x: box.x - expandEighths,
+    y: box.y - expandEighths,
+    width: box.width + expandEighths * 2,
+    height: box.height + expandEighths * 2,
+  };
+}
+
+/**
+ * Returns true if a wall centerline segment `a -> b` with physical `thicknessIn`
+ * intrudes into the strict interior of `box`.
+ */
+export function segmentIntersectsBoxWithThickness(
+  a: Point2D,
+  b: Point2D,
+  box: ClearanceZone,
+  thicknessIn: number,
+): boolean {
+  const halfThicknessEighths = Math.round(inchesToEighths(thicknessIn) / 2);
+  return segmentIntersectsBox(a, b, expandBoxByEighths(box, halfThicknessEighths));
+}
+
+/**
+ * Returns true if any segment of `path` passes through the strict interior of `box`.
+ */
+export function polylineIntersectsBox(path: readonly Point2D[], box: ClearanceZone): boolean {
+  for (let i = 0; i < path.length - 1; i += 1) {
+    if (segmentIntersectsBox(path[i]!, path[i + 1]!, box)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Returns true if a polyline wall `path` with physical `thicknessIn`
+ * intrudes into the strict interior of `box`.
+ */
+export function polylineIntersectsBoxWithThickness(
+  path: readonly Point2D[],
+  box: ClearanceZone,
+  thicknessIn: number,
+): boolean {
+  const halfThicknessEighths = Math.round(inchesToEighths(thicknessIn) / 2);
+  const expanded = expandBoxByEighths(box, halfThicknessEighths);
+  return polylineIntersectsBox(path, expanded);
+}
+
+/**
  * Computes the world-space front clearance `ClearanceZone` for a `BathFixture`
  * (defaults to 21" per IRC P2705.1).
  */
@@ -267,9 +343,34 @@ export function getFixtureSideClearanceBoxes(
   fixture: BathFixture,
   sideClearanceIn: number = 15,
 ): [ClearanceZone, ClearanceZone] {
-  const halfWidthEighths = Math.round(inchesToEighths(fixture.widthIn) / 2);
+  const widthEighths = inchesToEighths(fixture.widthIn);
+  const halfWidthEighths = Math.round(widthEighths / 2);
   const depthEighths = inchesToEighths(fixture.depthIn);
   const sideEighths = inchesToEighths(sideClearanceIn);
+
+  // When the fixture is wider than 2 * sideClearanceIn (e.g. > 30"), its own width
+  // already satisfies the centerline side clearance without collapsing inside the fixture.
+  if (halfWidthEighths > sideEighths) {
+    const left = transformFixtureLocalBox(
+      fixture.position,
+      fixture.rotationDeg,
+      0,
+      0,
+      0,
+      depthEighths,
+      `${fixture.type} left side clearance`,
+    );
+    const right = transformFixtureLocalBox(
+      fixture.position,
+      fixture.rotationDeg,
+      widthEighths,
+      0,
+      0,
+      depthEighths,
+      `${fixture.type} right side clearance`,
+    );
+    return [left, right];
+  }
 
   const left = transformFixtureLocalBox(
     fixture.position,
@@ -331,16 +432,26 @@ export function buildSceneGraphAST(project: BasementProject): SceneGraphAST {
   }
 
   const windowBucksByWallId = new Map<string, WindowBuck[]>();
-  const buckMidpoints = new Map<string, { point: Point2D; thresholdEighths: number }>();
+  const buckMidpoints = new Map<
+    string,
+    {
+      point: Point2D;
+      normal: { x: number; y: number };
+      thicknessIn: number;
+      thresholdEighths: number;
+    }
+  >();
   for (const buck of project.existingConditions.windowBucks) {
     appendToMapArray(windowBucksByWallId, buck.wallId, buck);
     const fw = foundationWallsById.get(buck.wallId);
     if (fw) {
       const centerEighths = inchesToEighths(buck.offsetAlongWallIn + buck.widthIn / 2);
-      const mid = getPolylinePointAtDistance(fw.path, centerEighths);
-      if (mid) {
+      const midInfo = getPolylinePointAndNormalAtDistance(fw.path, centerEighths);
+      if (midInfo) {
         buckMidpoints.set(buck.id, {
-          point: mid,
+          point: midInfo.point,
+          normal: midInfo.normal,
+          thicknessIn: fw.thicknessIn,
           thresholdEighths: inchesToEighths(fw.thicknessIn + WINDOW_BUCK_PROXIMITY_MARGIN_IN),
         });
       }
@@ -356,6 +467,7 @@ export function buildSceneGraphAST(project: BasementProject): SceneGraphAST {
   const roomPolygons = new Map<string, readonly Point2D[]>();
   const openingsByRoomId = new Map<string, WallOpening[]>();
   const windowBucksByRoomId = new Map<string, WindowBuck[]>();
+  const seenBuckIdsByRoom = new Map<string, Set<string>>();
 
   for (const room of project.proposedLayers.rooms) {
     roomsById.set(room.id, room);
@@ -369,6 +481,7 @@ export function buildSceneGraphAST(project: BasementProject): SceneGraphAST {
     const seenOpeningIds = new Set<string>();
     const roomBucks: WindowBuck[] = [];
     const seenBuckIds = new Set<string>();
+    seenBuckIdsByRoom.set(room.id, seenBuckIds);
 
     for (const wallId of room.boundaryWallIds) {
       const wallOpenings = openingsByWallId.get(wallId);
@@ -392,35 +505,6 @@ export function buildSceneGraphAST(project: BasementProject): SceneGraphAST {
       }
     }
 
-    // Associate foundation-wall WindowBucks with rooms via polygon/furring proximity.
-    for (const buck of project.existingConditions.windowBucks) {
-      if (seenBuckIds.has(buck.id)) continue;
-      const meta = buckMidpoints.get(buck.id);
-      if (!meta) continue;
-
-      let matchesRoom = false;
-      if (hasPolygon && room.polygon) {
-        matchesRoom = isPointNearPolygon(meta.point, room.polygon, meta.thresholdEighths);
-      } else {
-        for (const wallId of room.boundaryWallIds) {
-          const wall = wallsById.get(wallId);
-          if (
-            wall &&
-            pointToSegmentDistanceEighths(meta.point, wall.startPoint, wall.endPoint) <=
-              meta.thresholdEighths
-          ) {
-            matchesRoom = true;
-            break;
-          }
-        }
-      }
-
-      if (matchesRoom) {
-        seenBuckIds.add(buck.id);
-        roomBucks.push(buck);
-      }
-    }
-
     if (roomOpenings.length > 0) {
       openingsByRoomId.set(room.id, roomOpenings);
     }
@@ -429,16 +513,109 @@ export function buildSceneGraphAST(project: BasementProject): SceneGraphAST {
     }
   }
 
-  const panel = project.existingConditions.utilities.mainElectricalPanel;
-  const panelClearanceBox: ClearanceZone | null = panel
-    ? {
-        x: Math.round(panel.position.x),
-        y: Math.round(panel.position.y),
-        width: inchesToEighths(Math.max(MIN_PANEL_CLEARANCE_WIDTH_IN, panel.widthIn)),
-        height: inchesToEighths(panel.requiredClearanceDepthIn),
-        label: "Electrical Panel Working Space",
+  // Associate foundation-wall WindowBucks with rooms, preferring strict pointInPolygon /
+  // perpendicular inward-offset checks so bucks near interior partition walls do not cross-assign.
+  for (const buck of project.existingConditions.windowBucks) {
+    const meta = buckMidpoints.get(buck.id);
+    if (!meta) continue;
+
+    const probeDistances = [
+      inchesToEighths(meta.thicknessIn / 2 + 6),
+      inchesToEighths(meta.thicknessIn + 6),
+    ];
+    const probePoints: Point2D[] = [meta.point];
+    if (meta.normal.x !== 0 || meta.normal.y !== 0) {
+      for (const dist of probeDistances) {
+        probePoints.push(
+          {
+            x: Math.round(meta.point.x + meta.normal.x * dist),
+            y: Math.round(meta.point.y + meta.normal.y * dist),
+          },
+          {
+            x: Math.round(meta.point.x - meta.normal.x * dist),
+            y: Math.round(meta.point.y - meta.normal.y * dist),
+          },
+        );
       }
-    : null;
+    }
+
+    const polygonMatchedRooms: Room[] = [];
+    for (const room of project.proposedLayers.rooms) {
+      const poly = roomPolygons.get(room.id);
+      if (!poly) continue;
+      if (probePoints.some((pt) => isPointInPolygon(pt, poly))) {
+        polygonMatchedRooms.push(room);
+      }
+    }
+
+    if (polygonMatchedRooms.length > 0) {
+      for (const room of polygonMatchedRooms) {
+        const seen = seenBuckIdsByRoom.get(room.id)!;
+        if (!seen.has(buck.id)) {
+          seen.add(buck.id);
+          appendToMapArray(windowBucksByRoomId, room.id, buck);
+        }
+      }
+      continue;
+    }
+
+    // Fallback for rooms without polygons or outside probe range: pick the single nearest room.
+    let bestRoom: Room | null = null;
+    let bestDist = Infinity;
+    for (const room of project.proposedLayers.rooms) {
+      const poly = roomPolygons.get(room.id);
+      let roomDist = Infinity;
+      if (poly) {
+        if (isPointNearPolygon(meta.point, poly, meta.thresholdEighths)) {
+          for (let i = 0; i < poly.length; i += 1) {
+            const d = pointToSegmentDistanceEighths(
+              meta.point,
+              poly[i]!,
+              poly[(i + 1) % poly.length]!,
+            );
+            if (d < roomDist) roomDist = d;
+          }
+        }
+      } else {
+        for (const wallId of room.boundaryWallIds) {
+          const wall = wallsById.get(wallId);
+          if (!wall) continue;
+          const d = pointToSegmentDistanceEighths(meta.point, wall.startPoint, wall.endPoint);
+          if (d <= meta.thresholdEighths && d < roomDist) {
+            roomDist = d;
+          }
+        }
+      }
+      if (roomDist < bestDist) {
+        bestDist = roomDist;
+        bestRoom = room;
+      }
+    }
+
+    if (bestRoom) {
+      const seen = seenBuckIdsByRoom.get(bestRoom.id)!;
+      if (!seen.has(buck.id)) {
+        seen.add(buck.id);
+        appendToMapArray(windowBucksByRoomId, bestRoom.id, buck);
+      }
+    }
+  }
+
+  const panel = project.existingConditions.utilities.mainElectricalPanel;
+  let panelClearanceBox: ClearanceZone | null = null;
+  if (panel) {
+    const effectiveWidthIn = Math.max(MIN_PANEL_CLEARANCE_WIDTH_IN, panel.widthIn);
+    const horizontalOffsetEighths = Math.round(
+      inchesToEighths(effectiveWidthIn - panel.widthIn) / 2,
+    );
+    panelClearanceBox = {
+      x: Math.round(panel.position.x) - horizontalOffsetEighths,
+      y: Math.round(panel.position.y),
+      width: inchesToEighths(effectiveWidthIn),
+      height: inchesToEighths(Math.max(MIN_PANEL_CLEARANCE_DEPTH_IN, panel.requiredClearanceDepthIn)),
+      label: "Electrical Panel Working Space",
+    };
+  }
 
   return {
     project,

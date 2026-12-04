@@ -2,6 +2,7 @@ import {
   distanceEighths,
   eighthsToInches,
   inchesToEighths,
+  type BasementProject,
   type BathFixture,
   type Point2D,
 } from "@subgrade/geometry";
@@ -10,8 +11,12 @@ import {
   getBeamBox,
   getFixtureFrontClearanceBox,
   getFixtureSideClearanceBoxes,
+  getFramedWallThicknessIn,
   getSoffitBox,
-  segmentIntersectsBox,
+  pointToSegmentDistanceEighths,
+  polylineIntersectsBoxWithThickness,
+  segmentIntersectsBoxWithThickness,
+  transformFixtureLocalBox,
 } from "../engine.js";
 import type { ClearanceZone, RuleDefinition, RuleFinding } from "../types.js";
 
@@ -70,13 +75,34 @@ function getFixtureBox(fixture: BathFixture): ClearanceZone {
   }
 }
 
-function polylineIntersectsBox(path: readonly Point2D[], box: ClearanceZone): boolean {
-  for (let i = 0; i < path.length - 1; i += 1) {
-    if (segmentIntersectsBox(path[i]!, path[i + 1]!, box)) {
-      return true;
+function getNearestSlabToJoistHeightIn(project: BasementProject, point: Point2D): number {
+  const walls = project.existingConditions.foundationWalls;
+  if (walls.length === 0) {
+    return project.metadata.defaultCeilingHeightIn;
+  }
+
+  let bestHeight = walls[0]!.slabToJoistHeightIn;
+  let bestDist = Infinity;
+
+  for (const fw of walls) {
+    if (fw.path.length === 1) {
+      const d = distanceEighths(point, fw.path[0]!);
+      if (d < bestDist) {
+        bestDist = d;
+        bestHeight = fw.slabToJoistHeightIn;
+      }
+      continue;
+    }
+    for (let i = 0; i < fw.path.length - 1; i += 1) {
+      const d = pointToSegmentDistanceEighths(point, fw.path[i]!, fw.path[i + 1]!);
+      if (d < bestDist) {
+        bestDist = d;
+        bestHeight = fw.slabToJoistHeightIn;
+      }
     }
   }
-  return false;
+
+  return bestHeight;
 }
 
 export const utahCeilingHeightRule: RuleDefinition = {
@@ -119,12 +145,12 @@ export const utahCeilingHeightRule: RuleDefinition = {
       }
     }
 
-    const slabToJoistIn =
-      project.existingConditions.foundationWalls[0]?.slabToJoistHeightIn ??
-      project.metadata.defaultCeilingHeightIn;
-
     for (const beam of project.existingConditions.structuralBeams) {
-      const clearance = slabToJoistIn - beam.dropDepthIn;
+      const mid = {
+        x: Math.round((beam.path[0].x + beam.path[1].x) / 2),
+        y: Math.round((beam.path[0].y + beam.path[1].y) / 2),
+      };
+      const clearance = getNearestSlabToJoistHeightIn(project, mid) - beam.dropDepthIn;
       if (clearance < UTAH_IRC_2021_THRESHOLDS.projectionMinClearanceIn) {
         findings.push({
           ruleId: this.id,
@@ -138,7 +164,11 @@ export const utahCeilingHeightRule: RuleDefinition = {
     }
 
     for (const soffit of project.existingConditions.hvacSoffits) {
-      const clearance = slabToJoistIn - soffit.dropDepthIn;
+      const mid = {
+        x: Math.round((soffit.path[0].x + soffit.path[1].x) / 2),
+        y: Math.round((soffit.path[0].y + soffit.path[1].y) / 2),
+      };
+      const clearance = getNearestSlabToJoistHeightIn(project, mid) - soffit.dropDepthIn;
       if (clearance < UTAH_IRC_2021_THRESHOLDS.projectionMinClearanceIn) {
         findings.push({
           ruleId: this.id,
@@ -157,35 +187,31 @@ export const utahCeilingHeightRule: RuleDefinition = {
         continue;
       }
 
-      const fixtureBox = getFixtureBox(fixture);
-      const showerHeadroomBox: ClearanceZone = {
-        x: Math.round(fixtureBox.x + (fixtureBox.width - showerBoxSize) / 2),
-        y: Math.round(fixtureBox.y + (fixtureBox.height - showerBoxSize) / 2),
-        width: showerBoxSize,
-        height: showerBoxSize,
-        label: `Shower 30"x30" headroom`,
+      const widthEighths = inchesToEighths(fixture.widthIn);
+      const depthEighths = inchesToEighths(fixture.depthIn);
+      // For tub_shower, position 30"x30" headroom box at the showerhead end (lx = 0) rather than center.
+      const lx =
+        fixture.type === "tub_shower" ? 0 : Math.round((widthEighths - showerBoxSize) / 2);
+      const ly = Math.round((depthEighths - showerBoxSize) / 2);
+      const showerHeadroomBox = transformFixtureLocalBox(
+        fixture.position,
+        fixture.rotationDeg,
+        lx,
+        ly,
+        showerBoxSize,
+        showerBoxSize,
+        `Shower 30"x30" headroom`,
+      );
+      const showerCenter = {
+        x: Math.round(showerHeadroomBox.x + showerHeadroomBox.width / 2),
+        y: Math.round(showerHeadroomBox.y + showerHeadroomBox.height / 2),
       };
-
-      const room = ast.roomsById.get(fixture.roomId);
-      if (
-        room &&
-        room.finishedCeilingHeightIn < UTAH_IRC_2021_THRESHOLDS.bathroomLaundryMinCeilingIn
-      ) {
-        findings.push({
-          ruleId: this.id,
-          codeReference: this.codeReference,
-          sourceUrl: this.sourceUrl,
-          severity: "error",
-          message: `${fixture.type} ${fixture.id} in ${room.name} has ${room.finishedCeilingHeightIn}" ceiling height; 30"x30" headroom requires at least 6'-8" (80").`,
-          entityIds: [fixture.id, room.id],
-          clearanceZone: showerHeadroomBox,
-        });
-      }
+      const showerSlabToJoistIn = getNearestSlabToJoistHeightIn(project, showerCenter);
 
       for (const beam of project.existingConditions.structuralBeams) {
         const beamBox = getBeamBox(beam);
         if (!boxesIntersect(showerHeadroomBox, beamBox)) continue;
-        const clearance = slabToJoistIn - beam.dropDepthIn;
+        const clearance = showerSlabToJoistIn - beam.dropDepthIn;
         if (clearance < UTAH_IRC_2021_THRESHOLDS.bathroomLaundryMinCeilingIn) {
           findings.push({
             ruleId: this.id,
@@ -202,7 +228,7 @@ export const utahCeilingHeightRule: RuleDefinition = {
       for (const soffit of project.existingConditions.hvacSoffits) {
         const soffitBox = getSoffitBox(soffit);
         if (!boxesIntersect(showerHeadroomBox, soffitBox)) continue;
-        const clearance = slabToJoistIn - soffit.dropDepthIn;
+        const clearance = showerSlabToJoistIn - soffit.dropDepthIn;
         if (clearance < UTAH_IRC_2021_THRESHOLDS.bathroomLaundryMinCeilingIn) {
           findings.push({
             ruleId: this.id,
@@ -234,10 +260,10 @@ export const utahEgressWindowRule: RuleDefinition = {
       if (room.targetUse !== "bedroom") continue;
 
       const egressOpenings = (ast.openingsByRoomId.get(room.id) ?? []).filter(
-        (opening) => opening.kind === "egress_window",
+        (opening) => opening.isEgress === true || opening.kind === "egress_window",
       );
       const egressBucks = (ast.windowBucksByRoomId.get(room.id) ?? []).filter(
-        (buck) => buck.isEgress !== false,
+        (buck) => buck.isEgress === true,
       );
 
       if (egressOpenings.length === 0 && egressBucks.length === 0) {
@@ -297,7 +323,16 @@ export const utahEgressWindowRule: RuleDefinition = {
         if (buck.sillHeightAboveSlabIn > UTAH_IRC_2021_THRESHOLDS.egressMaxSillIn) {
           issues.push(`sill height ${buck.sillHeightAboveSlabIn}" > 44"`);
         }
-        if (
+        const hasWindowWell = buck.windowWellDepthIn !== undefined && buck.windowWellDepthIn > 0;
+        if (hasWindowWell) {
+          if (buck.windowWellProjectionIn === undefined) {
+            issues.push(`window well projection is missing (minimum 36")`);
+          } else if (
+            buck.windowWellProjectionIn < UTAH_IRC_2021_THRESHOLDS.windowWellMinProjectionIn
+          ) {
+            issues.push(`window well projection ${buck.windowWellProjectionIn}" < 36"`);
+          }
+        } else if (
           buck.windowWellProjectionIn !== undefined &&
           buck.windowWellProjectionIn < UTAH_IRC_2021_THRESHOLDS.windowWellMinProjectionIn
         ) {
@@ -399,21 +434,33 @@ export const utahSmokeCoAlarmRule: RuleDefinition = {
     }
 
     if (bedrooms.length > 0) {
-      const hasInterconnectedCombo = rooms.some(
-        (room) =>
-          (room.targetUse === "hallway" || room.targetUse === "habitable") &&
-          Boolean(room.hasSmokeAlarm && room.hasCoAlarm),
+      const commonRooms = rooms.filter(
+        (room) => room.targetUse === "hallway" || room.targetUse === "habitable",
       );
+      const hasCommonSmoke = commonRooms.some((room) => Boolean(room.hasSmokeAlarm));
+      const hasCommonCo = commonRooms.some((room) => Boolean(room.hasCoAlarm));
 
-      if (!hasInterconnectedCombo) {
+      if (!hasCommonSmoke || !hasCommonCo) {
         findings.push({
           ruleId: this.id,
           codeReference: this.codeReference,
           sourceUrl: this.sourceUrl,
           severity: "error",
           message:
-            "Basement has bedrooms but no hallway or habitable room has an interconnected smoke and CO alarm (IRC R314.3 / R315.3).",
+            "Basement has bedrooms but lacks required interconnected smoke and CO alarms in hallway or habitable spaces (IRC R314.3 / R315.3).",
           entityIds: bedrooms.map((b) => b.id),
+        });
+      }
+    } else if (rooms.length > 0) {
+      const hasBasementSmoke = rooms.some((room) => Boolean(room.hasSmokeAlarm));
+      if (!hasBasementSmoke) {
+        findings.push({
+          ruleId: this.id,
+          codeReference: this.codeReference,
+          sourceUrl: this.sourceUrl,
+          severity: "error",
+          message: "Basement level lacks a required smoke alarm (IRC R314.3(3)).",
+          entityIds: rooms.map((r) => r.id),
         });
       }
     }
@@ -433,17 +480,10 @@ export const utahElectricalRule: RuleDefinition = {
     const findings: RuleFinding[] = [];
     const panel = project.existingConditions.utilities.mainElectricalPanel;
 
-    if (panel) {
+    if (panel && ast.panelClearanceBox) {
       const requiredClearanceZone: ClearanceZone = {
-        x: Math.round(panel.position.x),
-        y: Math.round(panel.position.y),
-        width: inchesToEighths(
-          Math.max(UTAH_IRC_2021_THRESHOLDS.panelMinWidthIn, panel.widthIn),
-        ),
-        height: inchesToEighths(
-          Math.max(UTAH_IRC_2021_THRESHOLDS.panelMinDepthIn, panel.requiredClearanceDepthIn),
-        ),
-        label: "Electrical Panel 30\"x36\" Working Space",
+        ...ast.panelClearanceBox,
+        label: 'Electrical Panel 30"x36" Working Space',
       };
 
       if (panel.requiredClearanceDepthIn < UTAH_IRC_2021_THRESHOLDS.panelMinDepthIn) {
@@ -459,7 +499,14 @@ export const utahElectricalRule: RuleDefinition = {
       }
 
       for (const wall of project.proposedLayers.framedWalls) {
-        if (segmentIntersectsBox(wall.startPoint, wall.endPoint, requiredClearanceZone)) {
+        if (
+          segmentIntersectsBoxWithThickness(
+            wall.startPoint,
+            wall.endPoint,
+            requiredClearanceZone,
+            getFramedWallThicknessIn(wall),
+          )
+        ) {
           findings.push({
             ruleId: this.id,
             codeReference: this.codeReference,
@@ -473,7 +520,7 @@ export const utahElectricalRule: RuleDefinition = {
       }
 
       for (const fw of project.existingConditions.foundationWalls) {
-        if (polylineIntersectsBox(fw.path, requiredClearanceZone)) {
+        if (polylineIntersectsBoxWithThickness(fw.path, requiredClearanceZone, fw.thicknessIn)) {
           findings.push({
             ruleId: this.id,
             codeReference: this.codeReference,
@@ -589,16 +636,14 @@ export const utahBathroomVentilationRule: RuleDefinition = {
 
       const roomBucks = ast.windowBucksByRoomId.get(room.id) ?? [];
       const roomWindowOpenings = (ast.openingsByRoomId.get(room.id) ?? []).filter(
-        (opening) => opening.kind === "egress_window",
+        (opening) => opening.kind === "egress_window" || opening.isEgress === true,
       );
-      const hasWindowRecords = roomBucks.length > 0 || roomWindowOpenings.length > 0;
 
       const hasQualifyingWindow =
         Boolean(room.hasOperableWindow) &&
-        (!hasWindowRecords ||
-          roomBucks.some(
-            (b) => (b.widthIn * b.heightIn) / 144 >= UTAH_IRC_2021_THRESHOLDS.bathMinOperableWindowSqFt,
-          ) ||
+        (roomBucks.some(
+          (b) => (b.widthIn * b.heightIn) / 144 >= UTAH_IRC_2021_THRESHOLDS.bathMinOperableWindowSqFt,
+        ) ||
           roomWindowOpenings.some(
             (o) => (o.widthIn * o.heightIn) / 144 >= UTAH_IRC_2021_THRESHOLDS.bathMinOperableWindowSqFt,
           ));
@@ -636,7 +681,14 @@ export const utahBathroomClearanceRule: RuleDefinition = {
       description: string,
     ): void => {
       for (const wall of project.proposedLayers.framedWalls) {
-        if (segmentIntersectsBox(wall.startPoint, wall.endPoint, zone)) {
+        if (
+          segmentIntersectsBoxWithThickness(
+            wall.startPoint,
+            wall.endPoint,
+            zone,
+            getFramedWallThicknessIn(wall),
+          )
+        ) {
           findings.push({
             ruleId: this.id,
             codeReference: this.codeReference,
@@ -650,7 +702,7 @@ export const utahBathroomClearanceRule: RuleDefinition = {
       }
 
       for (const fw of project.existingConditions.foundationWalls) {
-        if (polylineIntersectsBox(fw.path, zone)) {
+        if (polylineIntersectsBoxWithThickness(fw.path, zone, fw.thicknessIn)) {
           findings.push({
             ruleId: this.id,
             codeReference: this.codeReference,
@@ -658,6 +710,27 @@ export const utahBathroomClearanceRule: RuleDefinition = {
             severity: "error",
             message: `${fixture.type} ${fixture.id} ${description} is obstructed by foundation wall ${fw.id}.`,
             entityIds: [fixture.id, fw.id],
+            clearanceZone: zone,
+          });
+        }
+      }
+
+      for (const post of project.existingConditions.structuralPosts) {
+        const radiusEighths = Math.round(inchesToEighths(post.diameterIn) / 2);
+        const postBox: ClearanceZone = {
+          x: Math.round(post.position.x) - radiusEighths,
+          y: Math.round(post.position.y) - radiusEighths,
+          width: radiusEighths * 2,
+          height: radiusEighths * 2,
+        };
+        if (boxesIntersect(zone, postBox)) {
+          findings.push({
+            ruleId: this.id,
+            codeReference: this.codeReference,
+            sourceUrl: this.sourceUrl,
+            severity: "error",
+            message: `${fixture.type} ${fixture.id} ${description} is obstructed by structural post ${post.id}.`,
+            entityIds: [fixture.id, post.id],
             clearanceZone: zone,
           });
         }

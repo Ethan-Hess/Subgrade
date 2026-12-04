@@ -136,6 +136,7 @@ describe("@subgrade/rule-engine performance benchmark", () => {
     ).toBe(50);
 
     const summary = evaluateRules(project, UTAH_2021_RULES);
+    expect(summary.findings.length).toBeGreaterThan(0);
     expect(summary.durationMs).toBeLessThan(200);
   });
 });

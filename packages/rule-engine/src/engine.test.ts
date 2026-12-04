@@ -186,6 +186,52 @@ describe("@subgrade/rule-engine Utah 2021 IRC", () => {
       expect(showerFinding?.clearanceZone).toBeDefined();
       expect(showerFinding?.clearanceZone?.width).toBe(inchesToEighths(30));
       expect(showerFinding?.clearanceZone?.height).toBe(inchesToEighths(30));
+
+      // Low bath ceiling should be reported once for room_bath, not double-reported on fix_shower
+      const bathCeilingFindings = summary.findings.filter((f) => f.entityIds.includes("room_bath"));
+      expect(bathCeilingFindings).toHaveLength(1);
+    });
+
+    it("places 30x30 headroom box at showerhead end of tub_shower and uses nearest foundationWall height", () => {
+      const project = createCompliantBaseProject();
+      project.proposedLayers.bathFixtures.push({
+        id: "fix_tub",
+        roomId: "room_bath",
+        type: "tub_shower",
+        position: { x: inchesToEighths(200), y: inchesToEighths(100) },
+        widthIn: 60,
+        depthIn: 30,
+        rotationDeg: 0,
+      });
+      // Soffit at showerhead end (x=200..230), not center (x=215..245)
+      project.existingConditions.hvacSoffits.push({
+        id: "soffit_head",
+        path: [
+          { x: inchesToEighths(205), y: inchesToEighths(100) },
+          { x: inchesToEighths(205), y: inchesToEighths(130) },
+        ],
+        dropDepthIn: 18,
+        widthIn: 6,
+      });
+      // Nearest foundation wall with 90" slab-to-joist height
+      project.existingConditions.foundationWalls.push({
+        id: "fw_stepped",
+        path: [
+          { x: inchesToEighths(200), y: inchesToEighths(95) },
+          { x: inchesToEighths(260), y: inchesToEighths(95) },
+        ],
+        thicknessIn: 8,
+        material: "cast_concrete",
+        slabToJoistHeightIn: 90,
+      });
+
+      const summary = evaluateRules(project, [utahCeilingHeightRule]);
+      const tubFinding = summary.findings.find(
+        (f) => f.entityIds.includes("fix_tub") && f.entityIds.includes("soffit_head"),
+      );
+      expect(tubFinding).toBeDefined();
+      expect(tubFinding?.clearanceZone?.x).toBe(inchesToEighths(200));
+      expect(tubFinding?.message).toContain('72"'); // 90 - 18 = 72"
     });
   });
 
@@ -236,6 +282,27 @@ describe("@subgrade/rule-engine Utah 2021 IRC", () => {
       expect(badSummary.findings.some((f) => f.severity === "error" && f.entityIds.includes("wb_bad"))).toBe(true);
       expect(badSummary.findings.some((f) => f.severity === "warning" && f.entityIds.includes("wb_bad"))).toBe(true);
     });
+
+    it("ignores non-egress windows when an egress window exists, and requires windowWellProjectionIn >= 36 when depth > 0", () => {
+      const project = createCompliantBaseProject();
+      project.existingConditions.windowBucks.push({
+        id: "wb_small_decorative",
+        wallId: "fw1",
+        offsetAlongWallIn: 96,
+        widthIn: 16,
+        heightIn: 16,
+        sillHeightAboveSlabIn: 50,
+      });
+      const summary = evaluateRules(project, [utahEgressWindowRule]);
+      expect(summary.errorCount).toBe(0);
+
+      // Missing windowWellProjectionIn when windowWellDepthIn > 0
+      project.existingConditions.windowBucks[0]!.windowWellProjectionIn = undefined;
+      project.existingConditions.windowBucks[0]!.windowWellDepthIn = 30;
+      const missingProjSummary = evaluateRules(project, [utahEgressWindowRule]);
+      expect(missingProjSummary.errorCount).toBe(1);
+      expect(missingProjSummary.findings[0]?.message).toContain("window well projection");
+    });
   });
 
   describe("utahFireblockingRule (R302.11)", () => {
@@ -278,6 +345,40 @@ describe("@subgrade/rule-engine Utah 2021 IRC", () => {
       expect(summary.errorCount).toBe(2);
       expect(summary.findings.every((f) => f.entityIds.includes("room_bed"))).toBe(true);
     });
+
+    it("requires basement-level smoke alarm when no bedrooms exist, and allows separate smoke + CO alarms", () => {
+      const noBedProject = createCompliantBaseProject();
+      noBedProject.proposedLayers.rooms = [
+        {
+          id: "room_rec",
+          name: "Rec Room",
+          boundaryWallIds: [],
+          targetUse: "habitable",
+          finishedCeilingHeightIn: 84,
+          moistureProtectionRequired: false,
+          phase: "Framed",
+          hasSmokeAlarm: false,
+        },
+      ];
+      const noBedSummary = evaluateRules(noBedProject, [utahSmokeCoAlarmRule]);
+      expect(noBedSummary.errorCount).toBe(1);
+      expect(noBedSummary.findings[0]?.entityIds).toContain("room_rec");
+
+      const splitAlarmProject = createCompliantBaseProject();
+      splitAlarmProject.proposedLayers.rooms[1]!.hasCoAlarm = false; // hallway has smoke only
+      splitAlarmProject.proposedLayers.rooms.push({
+        id: "room_hab",
+        name: "Living Area",
+        boundaryWallIds: [],
+        targetUse: "habitable",
+        finishedCeilingHeightIn: 84,
+        moistureProtectionRequired: false,
+        phase: "Framed",
+        hasCoAlarm: true, // habitable has CO only
+      });
+      const splitSummary = evaluateRules(splitAlarmProject, [utahSmokeCoAlarmRule]);
+      expect(splitSummary.errorCount).toBe(0);
+    });
   });
 
   describe("utahElectricalRule (NEC 110.26/210.52/210.8/210.12)", () => {
@@ -314,8 +415,31 @@ describe("@subgrade/rule-engine Utah 2021 IRC", () => {
       const winProject = createCompliantBaseProject();
       winProject.proposedLayers.rooms[2]!.hasExhaustFanCfm = 0;
       winProject.proposedLayers.rooms[2]!.hasOperableWindow = true;
+      winProject.proposedLayers.rooms[2]!.polygon = [
+        { x: inchesToEighths(200), y: inchesToEighths(8.5) },
+        { x: inchesToEighths(300), y: inchesToEighths(8.5) },
+        { x: inchesToEighths(300), y: inchesToEighths(100) },
+        { x: inchesToEighths(200), y: inchesToEighths(100) },
+      ];
+      winProject.existingConditions.windowBucks.push({
+        id: "wb_bath",
+        wallId: "fw1",
+        offsetAlongWallIn: 220,
+        widthIn: 24,
+        heightIn: 24, // 4 sq ft >= 3 sq ft
+        sillHeightAboveSlabIn: 48,
+      });
       const winSummary = evaluateRules(winProject, [utahBathroomVentilationRule]);
       expect(winSummary.errorCount).toBe(0);
+    });
+
+    it("errors when hasOperableWindow is true but no >= 3 sq ft window record is matched", () => {
+      const project = createCompliantBaseProject();
+      project.proposedLayers.rooms[2]!.hasExhaustFanCfm = 0;
+      project.proposedLayers.rooms[2]!.hasOperableWindow = true;
+      const summary = evaluateRules(project, [utahBathroomVentilationRule]);
+      expect(summary.errorCount).toBe(1);
+      expect(summary.findings[0]?.entityIds).toContain("room_bath");
     });
 
     it("errors with sourceUrl when fan < 50 CFM and no >= 3 sq ft operable window", () => {
@@ -371,6 +495,39 @@ describe("@subgrade/rule-engine Utah 2021 IRC", () => {
         ),
       ).toBe(true);
       expect(summary.findings.every((f) => Boolean(f.clearanceZone))).toBe(true);
+    });
+
+    it("flags wall-thickness intrusions and structuralPost obstructions in bathroom clearances", () => {
+      const project = createCompliantBaseProject();
+      // 2x4 wall (half thickness = 1.75") at y=150 is 1" past front clearance (y=128..149) -> intrudes!
+      project.proposedLayers.framedWalls.push({
+        id: "w_thickness_intrude",
+        startPoint: { x: inchesToEighths(20), y: inchesToEighths(150) },
+        endPoint: { x: inchesToEighths(80), y: inchesToEighths(150) },
+        studSize: "2x4",
+        studSpacingIn: 16,
+        isFurringWall: false,
+        gapToFoundationIn: 0.5,
+        phase: "Framed",
+      });
+      project.existingConditions.structuralPosts.push({
+        id: "post_bath",
+        position: { x: inchesToEighths(40), y: inchesToEighths(135) },
+        type: "steel_telepost",
+        diameterIn: 4,
+      });
+
+      const summary = evaluateRules(project, [utahBathroomClearanceRule]);
+      expect(
+        summary.findings.some(
+          (f) => f.entityIds.includes("fix_toilet") && f.entityIds.includes("w_thickness_intrude"),
+        ),
+      ).toBe(true);
+      expect(
+        summary.findings.some(
+          (f) => f.entityIds.includes("fix_toilet") && f.entityIds.includes("post_bath"),
+        ),
+      ).toBe(true);
     });
   });
 });
