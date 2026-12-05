@@ -9,6 +9,7 @@ import {
 import type { AutosaveStatus } from "../persistence/useAutosave.js";
 import { SAMPLE_UTAH_PROJECT } from "../sampleProject.js";
 import type { EditorAction } from "../state/editorReducer.js";
+import { Button } from "../ui/index.js";
 
 interface ProjectMenuProps {
   project: BasementProject;
@@ -101,22 +102,22 @@ export function ProjectMenu({
       >
         {STATUS_LABEL[autosaveStatus]}
       </span>
-      <button type="button" className="topbar-btn" onClick={handleNewBlank}>
+      <Button variant="ghost" size="sm" onClick={handleNewBlank}>
         New Blank
-      </button>
-      <button type="button" className="topbar-btn" onClick={handleLoadSample}>
+      </Button>
+      <Button variant="ghost" size="sm" onClick={handleLoadSample}>
         Load Sample
-      </button>
-      <button type="button" className="topbar-btn" onClick={handleExport}>
+      </Button>
+      <Button variant="ghost" size="sm" onClick={handleExport}>
         Export .subgrade.json
-      </button>
-      <button
-        type="button"
-        className="topbar-btn topbar-btn-primary"
+      </Button>
+      <Button
+        variant="secondary"
+        size="sm"
         onClick={() => fileInputRef.current?.click()}
       >
         Import .subgrade.json
-      </button>
+      </Button>
       <input
         ref={fileInputRef}
         type="file"

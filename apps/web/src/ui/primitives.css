@@ -1,8 +1,20 @@
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .sg-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   border-radius: var(--sg-radius-sm);
   border: 1px solid var(--sg-border-default);
   background: var(--sg-bg-surface);
@@ -24,20 +36,20 @@
 }
 
 .sg-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.42;
   cursor: not-allowed;
 }
 
 .sg-btn--sm {
-  height: 28px;
-  padding: 0 10px;
-  font-size: 12px;
+  height: 26px;
+  padding: 0 9px;
+  font-size: 11.5px;
 }
 
 .sg-btn--md {
-  height: 32px;
+  height: 30px;
   padding: 0 12px;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .sg-btn--primary {
@@ -84,11 +96,12 @@
 }
 
 .sg-icon-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border-radius: var(--sg-radius-sm);
   border: 1px solid transparent;
@@ -102,8 +115,8 @@
 }
 
 .sg-icon-btn--sm {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
 }
 
 .sg-icon-btn:hover:not(:disabled) {
@@ -124,7 +137,7 @@
 }
 
 .sg-icon-btn:disabled {
-  opacity: 0.4;
+  opacity: 0.38;
   cursor: not-allowed;
 }
 
@@ -132,13 +145,13 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 7px;
-  border-radius: var(--sg-radius-pill);
+  padding: 1px 6px;
+  border-radius: var(--sg-radius-sm);
   border: 1px solid transparent;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: 0.01em;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -172,22 +185,21 @@
   color: var(--sg-status-info-text);
 }
 
+/* Flat, hairline-separated CAD Inspector sections */
 .sg-panel-section {
   display: flex;
   flex-direction: column;
   gap: var(--sg-space-2);
-  padding: var(--sg-space-3);
-  border: 1px solid var(--sg-border-subtle);
-  border-radius: var(--sg-radius-md);
-  background: var(--sg-bg-surface-muted);
+  padding: var(--sg-space-3) var(--sg-space-3);
+  border-bottom: 1px solid var(--sg-border-subtle);
 }
 
 .sg-panel-section__title {
-  margin: 0;
-  font-size: 11px;
+  margin: 0 0 2px;
+  font-size: 10.5px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--sg-text-muted);
 }
 
@@ -217,25 +229,25 @@
   display: inline-flex;
   align-items: center;
   gap: var(--sg-space-2);
-  padding: 5px 10px;
-  border-radius: var(--sg-radius-pill);
+  padding: 4px 10px;
+  border-radius: var(--sg-radius-md);
   border: 1px solid var(--sg-border-default);
   background: var(--sg-bg-floating);
   backdrop-filter: blur(8px);
   box-shadow: var(--sg-shadow-md);
   color: var(--sg-text-primary);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .sg-select {
-  height: 28px;
+  height: 26px;
   padding: 0 8px;
   border-radius: var(--sg-radius-sm);
   border: 1px solid var(--sg-border-default);
   background: var(--sg-bg-input);
   color: var(--sg-text-primary);
   font-family: var(--sg-font-sans);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .sg-select:focus-visible {
@@ -261,16 +273,21 @@
   font-family: var(--sg-font-sans);
   font-size: 11px;
   font-weight: 500;
-  padding: 3px 8px;
+  padding: 2px 7px;
   border-radius: var(--sg-radius-xs);
   cursor: pointer;
   font-variant-numeric: tabular-nums;
   transition: background var(--sg-transition-fast), color var(--sg-transition-fast);
 }
 
+.sg-segmented__btn:hover:not(.active) {
+  color: var(--sg-text-primary);
+}
+
 .sg-segmented__btn.active {
-  background: var(--sg-accent);
-  color: var(--sg-text-inverse);
+  background: var(--sg-bg-surface);
+  color: var(--sg-text-primary);
+  box-shadow: var(--sg-shadow-sm);
 }
 
 .sg-kbd {
