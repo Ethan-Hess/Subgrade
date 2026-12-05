@@ -10,6 +10,7 @@ import {
   type Point2D,
   type WallOpening,
 } from "@subgrade/geometry";
+import { getCanvasTheme, type CanvasTheme } from "../../design-system/tokens.js";
 import { PX_PER_INCH, resolveWallOffset, toEighths, toPx } from "./canvasUnits.js";
 
 interface HostSegmentGeometry {
@@ -58,6 +59,7 @@ interface OpeningShapeProps {
   opening: WallOpening;
   framedWalls: readonly FramedWall[];
   foundationWalls: readonly FoundationWall[];
+  canvasTheme?: CanvasTheme;
   isSelected?: boolean;
   isInteractive?: boolean;
   isPreview?: boolean;
@@ -69,6 +71,7 @@ export const OpeningShape = memo(function OpeningShape({
   opening,
   framedWalls,
   foundationWalls,
+  canvasTheme = getCanvasTheme("light"),
   isSelected = false,
   isInteractive = false,
   isPreview = false,
@@ -98,10 +101,10 @@ export const OpeningShape = memo(function OpeningShape({
   const thickPx = host.thicknessIn * PX_PER_INCH;
   const halfThickPx = thickPx / 2;
   const strokeColor = isPreview
-    ? "#2563eb"
+    ? canvasTheme.selection
     : isSelected
-      ? "#2563eb"
-      : "#0f172a";
+      ? canvasTheme.selection
+      : canvasTheme.openingStroke;
 
   const hingeSide = opening.hingeSide ?? "left";
   const swingDirection = opening.swingDirection ?? "inward";
@@ -147,7 +150,7 @@ export const OpeningShape = memo(function OpeningShape({
         y={-halfThickPx - 1}
         width={widthPx}
         height={thickPx + 2}
-        fill="#f8fafc"
+        fill={canvasTheme.openingFill}
       />
 
       {opening.kind === "interior_door" && (() => {
@@ -186,7 +189,7 @@ export const OpeningShape = memo(function OpeningShape({
               outerRadius={widthPx}
               angle={90}
               rotation={arcRotation}
-              stroke={isSelected ? "#2563eb" : "#64748b"}
+              stroke={isSelected ? canvasTheme.selection : canvasTheme.openingDoorLeaf}
               strokeWidth={1}
               dash={[4, 3]}
             />
@@ -218,7 +221,7 @@ export const OpeningShape = memo(function OpeningShape({
           />
           <Line
             points={[0, 0, widthPx, 0]}
-            stroke="#94a3b8"
+            stroke={canvasTheme.foundationStroke}
             strokeWidth={1}
             dash={[4, 4]}
           />
@@ -232,13 +235,13 @@ export const OpeningShape = memo(function OpeningShape({
             y={-halfThickPx}
             width={widthPx}
             height={thickPx}
-            fill="#e0f2fe"
-            stroke={isSelected ? "#2563eb" : "#0284c7"}
+            fill={canvasTheme.openingWindowFill}
+            stroke={isSelected ? canvasTheme.selection : canvasTheme.openingWindowStroke}
             strokeWidth={isSelected ? 2 : 1.4}
           />
           <Line
             points={[0, 0, widthPx, 0]}
-            stroke="#0369a1"
+            stroke={canvasTheme.openingWindowDetail}
             strokeWidth={1.5}
           />
           {opening.isEgress && (
@@ -247,10 +250,10 @@ export const OpeningShape = memo(function OpeningShape({
               y={-halfThickPx - 36 * PX_PER_INCH}
               width={widthPx}
               height={36 * PX_PER_INCH}
-              stroke="#0284c7"
+              stroke={canvasTheme.openingSwingStroke}
               strokeWidth={1}
               dash={[4, 4]}
-              fill="rgba(14, 165, 233, 0.08)"
+              fill={canvasTheme.openingSwingFill}
             />
           )}
         </>

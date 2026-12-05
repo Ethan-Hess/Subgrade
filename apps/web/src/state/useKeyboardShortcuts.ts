@@ -134,6 +134,8 @@ export interface UseKeyboardShortcutsOptions {
   selectedEntity: SelectedEntityRef;
   activeTool: CadTool;
   onCancelDraft?: () => void;
+  onOpenCommandPalette?: () => void;
+  onToggleHelp?: () => void;
   enabled?: boolean;
 }
 
@@ -145,6 +147,8 @@ export function useKeyboardShortcuts({
   selectedEntity,
   activeTool,
   onCancelDraft,
+  onOpenCommandPalette,
+  onToggleHelp,
   enabled = true,
 }: UseKeyboardShortcutsOptions): void {
   useEffect(() => {
@@ -153,10 +157,27 @@ export function useKeyboardShortcuts({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        onOpenCommandPalette?.();
+        return;
+      }
+
       const target =
         event.target && typeof event.target === "object"
           ? (event.target as { tagName?: string; isContentEditable?: boolean })
           : null;
+
+      if (
+        event.key === "?" &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !isFormInputTarget(target)
+      ) {
+        event.preventDefault();
+        onToggleHelp?.();
+        return;
+      }
 
       const resolved = resolveKeyboardShortcut(
         {
@@ -185,5 +206,13 @@ export function useKeyboardShortcuts({
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [activeTool, dispatch, enabled, onCancelDraft, selectedEntity]);
+  }, [
+    activeTool,
+    dispatch,
+    enabled,
+    onCancelDraft,
+    onOpenCommandPalette,
+    onToggleHelp,
+    selectedEntity,
+  ]);
 }

@@ -13,6 +13,7 @@ Subgrade evolves through seven sequenced milestones (`M0`–`M6`), taking the ap
 flowchart LR
     M0["M0: Core Scaffold (Done)"] --> M1["M1: Interactive 2D CAD & Persistence (Done)"]
     M1 --> M2["M2: Full Utah 2021 IRC Rule Engine (Done)"]
+    M1 --> M-UX["M-UX: Studio UI/UX & Agentic Frontend (Done)"]
     M1 --> M3["M3: Phased Takeoff & Cut Optimizer"]
     M2 --> M4["M4: Permit Vector PDF Export (v1.0 GA)"]
     M3 --> M4
@@ -20,7 +21,7 @@ flowchart LR
     M5 --> M6["M6: Multi-Jurisdiction, 3D Preview & Field Mode"]
 ```
 
-*Note: Once `M1` stabilizes the scene graph extensions (`WallOpening`, room polygon solver), `M2` (Rule Engine) and `M3` (Takeoff) can run largely in parallel before converging at `M4` (v1.0 GA).*
+*Note: Once `M1` stabilizes the scene graph extensions (`WallOpening`, room polygon solver), `M2` (Rule Engine), `M-UX` (UI/UX & Agentic Frontend), and `M3` (Takeoff) can run in parallel before converging at `M4` (v1.0 GA).*
 
 ---
 
@@ -76,6 +77,24 @@ flowchart LR
 * **Exit Criteria (Verification Gates):**
   * 100% of Utah IRC rules have both passing and failing unit test fixtures in `@subgrade/rule-engine`.
   * Benchmark `evaluateRules()` executes in `< 200 ms` on a 2,500 sq ft reference project.
+
+---
+
+### Milestone UX — Craft-Grade Studio UI/UX & Agentic Frontend Architecture (`Completed` · [Tickets](./milestones/M-UX/README.md))
+
+* **Goal:** Elevate `@subgrade/web` into a joyful, homeowner- and contractor-friendly CAD studio while decomposing monolithic UI files into typed primitives, slot registries, and automated visual/a11y gates so parallel feature agents (`M3`, `M4`, `M5`) can ship rapidly without merge conflicts.
+* **Target Requirements:** `NFR-A11Y-01`, `NFR-PERF-02`, `NFR-COMP-01`, `FR-CAD-01`–`FR-CAD-06`, `FR-CODE-07`.
+* **Key Deliverables:**
+  1. **Typed UI Primitive & Form Kit + `lint:ui` Gate (`MUX-01`):** Complete `apps/web/src/ui/` form fields, accessible `Dialog`/`Popover`/`Tooltip`/`Toast`, navigation primitives, co-located CSS modules/files, and static conformance checks (`lint:tokens` + `lint:ui`).
+  2. **Modular Feature Decomposition & Slot Registries (`MUX-02`):** Split `PropertyInspector.tsx`, `BasementCanvas.tsx`, and `Sidebar.tsx` behind typed `INSPECTOR_REGISTRY` and `SIDEBAR_PANEL_REGISTRY` extension points.
+  3. **Agentic Component Workbench & Visual/A11y CI (`MUX-03`):** Interactive `?view=design-system` fixture matrix, `check:ui` pipeline, Playwright Light/Dark/keyboard smoke tests, and updated `.agents/skills/subgrade-design-system/SKILL.md` slot map.
+  4. **Studio Chrome, Command Palette & Starter Templates (`MUX-04`):** Streamlined 40px topbar with `ProjectMenu` dropdown, `Cmd/Ctrl+K` Command Palette, and `NewProjectDialog` (Blank Canvas, Rectangular Basement Wizard, Sample Utah Basement).
+  5. **Canvas Ergonomics (`MUX-05`):** Floating `SelectionContextBar`, non-destructive `LayersPopover`, and orthogonal `AlignmentGuidesLayer`.
+  6. **Inspector Coaching & Responsive Workspace (`MUX-06`):** Inline entity compliance fix hints, architectural quick-picks, drag-resizable `Sidebar`, toast feedback, and E2E/60fps verification.
+* **Dependencies:** `M1`, `M2` (runs in parallel with `M3` and `M4`).
+* **Exit Criteria (Verification Gates):**
+  * `pnpm --filter @subgrade/web check:ui`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm --filter @subgrade/web test:e2e` all pass.
+  * 60 fps canvas benchmark (`m1-perf.spec.ts`) remains within `< 16.6 ms` frame budget.
 
 ---
 

@@ -1,0 +1,219 @@
+/* Resizable Right Sidebar (Inspector / Compliance / Takeoff) */
+.sidebar-shell {
+  position: relative;
+  display: flex;
+  min-height: 0;
+}
+
+.sidebar-resizer {
+  width: 5px;
+  cursor: col-resize;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin-left: -2px;
+  z-index: 12;
+  transition: background var(--sg-transition-fast);
+}
+
+.sidebar-resizer:hover,
+.sidebar-resizer:focus-visible,
+.sidebar-resizer.is-dragging {
+  outline: none;
+  background: var(--sg-accent-border);
+}
+
+.sidebar {
+  width: var(--sg-sidebar-width, 312px);
+  background: var(--sg-bg-surface);
+  border-left: 1px solid var(--sg-border-subtle);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-bottom: 1px solid var(--sg-border-subtle);
+  background: var(--sg-bg-surface);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.sidebar-tab {
+  border: none;
+  background: transparent;
+  padding: 9px 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--sg-text-muted);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color var(--sg-transition-fast);
+}
+
+.sidebar-tab:hover {
+  color: var(--sg-text-primary);
+}
+
+.sidebar-tab.active {
+  color: var(--sg-text-primary);
+  font-weight: 600;
+  border-bottom-color: var(--sg-accent);
+}
+
+.panel {
+  padding: var(--sg-space-3);
+  border-bottom: 1px solid var(--sg-border-subtle);
+}
+
+.panel h2 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--sg-text-muted);
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sg-space-2);
+  margin-bottom: 6px;
+}
+
+.panel-header h2 {
+  margin: 0;
+}
+
+.muted {
+  color: var(--sg-text-muted);
+  font-size: 11.5px;
+  margin: 0 0 8px;
+}
+
+/* Flat CAD Compliance Issue Rows */
+.findings-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--sg-border-subtle);
+}
+
+.finding {
+  font-size: 11.5px;
+  border-bottom: 1px solid var(--sg-border-subtle);
+  background: transparent;
+  transition: background var(--sg-transition-fast);
+}
+
+.finding:hover {
+  background: var(--sg-bg-surface-hover);
+}
+
+.finding-btn {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  padding: 8px 4px;
+  cursor: pointer;
+  color: var(--sg-text-primary);
+  font: inherit;
+}
+
+.finding-btn:focus-visible {
+  outline: 2px solid var(--sg-accent);
+  outline-offset: -2px;
+}
+
+.finding-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.finding-code-ref {
+  font-family: var(--sg-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--sg-text-primary);
+}
+
+.finding p {
+  margin: 0;
+  color: var(--sg-text-secondary);
+  line-height: 1.4;
+}
+
+.finding-actions {
+  padding: 0 4px 7px;
+}
+
+.finding-source-link {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--sg-accent-text);
+  text-decoration: none;
+}
+
+.finding-source-link:hover {
+  text-decoration: underline;
+}
+
+/* Takeoff Tab */
+.takeoff-panel-stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sg-space-2);
+}
+
+.stat-card {
+  border: 1px solid var(--sg-border-subtle);
+  border-radius: var(--sg-radius-sm);
+  padding: 8px 10px;
+  background: var(--sg-bg-surface-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stat-label {
+  font-size: 10.5px;
+  color: var(--sg-text-muted);
+}
+
+.stat-card strong {
+  font-size: 13px;
+  color: var(--sg-text-primary);
+}
+
+.price-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11.5px;
+}
+
+.price-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sg-space-2);
+  color: var(--sg-text-secondary);
+}
