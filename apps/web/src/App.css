@@ -151,47 +151,162 @@ body,
 /* Workspace Grid */
 .workspace {
   display: grid;
-  grid-template-columns: 44px 1fr 312px;
+  grid-template-columns: auto 1fr 312px;
   flex: 1;
   min-height: 0;
 }
 
-/* 44px Left Tool Rail */
+/* Collapsible Tool Palette (184px Expanded <-> 44px Compact Rail) */
 .cad-toolbar {
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: var(--sg-space-1);
-  padding: 6px 4px;
+  padding: 6px;
   background: var(--sg-bg-surface);
   border-right: 1px solid var(--sg-border-subtle);
   overflow-y: auto;
+  width: 184px;
+}
+
+.cad-toolbar.is-collapsed {
+  width: 44px;
+  align-items: center;
+  padding: 6px 4px;
+}
+
+.palette-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px 4px;
+  width: 100%;
+}
+
+.cad-toolbar.is-collapsed .palette-header {
+  justify-content: center;
+}
+
+.palette-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--sg-text-primary);
+}
+
+.palette-collapse-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sg-text-muted);
+  border-radius: var(--sg-radius-xs);
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.palette-collapse-btn:hover {
+  background: var(--sg-bg-surface-hover);
+  color: var(--sg-text-primary);
 }
 
 .tool-rail-group {
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 2px;
   width: 100%;
 }
 
+.cad-toolbar.is-collapsed .tool-rail-group {
+  align-items: center;
+}
+
 .tool-rail-heading {
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--sg-text-muted);
+  margin: 4px 4px 2px;
+}
+
+.cad-toolbar.is-collapsed .tool-rail-heading {
   margin: 3px 0 1px;
+  text-align: center;
+}
+
+.palette-tool-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: var(--sg-radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sg-text-secondary);
+  font-family: var(--sg-font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background var(--sg-transition-fast),
+    border-color var(--sg-transition-fast),
+    color var(--sg-transition-fast);
+}
+
+.cad-toolbar.is-collapsed .palette-tool-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
+}
+
+.palette-tool-btn:hover:not(:disabled) {
+  background: var(--sg-bg-surface-hover);
+  color: var(--sg-text-primary);
+}
+
+.palette-tool-btn.is-active {
+  background: var(--sg-accent-subtle);
+  border-color: var(--sg-accent-border);
+  color: var(--sg-accent-text);
+  font-weight: 600;
+}
+
+.palette-tool-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.palette-tool-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.palette-tool-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tool-rail-footer {
   margin-top: auto;
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: var(--sg-space-1);
   width: 100%;
+}
+
+.cad-toolbar.is-collapsed .tool-rail-footer {
+  align-items: center;
 }
 
 .tool-btn-danger:hover:not(:disabled) {
@@ -233,6 +348,143 @@ body,
   background: var(--sg-bg-canvas);
   overflow: hidden;
   user-select: none;
+}
+
+.canvas-wrapper[data-cursor="crosshair"] { cursor: crosshair; }
+.canvas-wrapper[data-cursor="grab"] { cursor: grab; }
+.canvas-wrapper[data-cursor="grabbing"] { cursor: grabbing; }
+.canvas-wrapper[data-cursor="default"] { cursor: default; }
+
+.canvas-scale-bar {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  pointer-events: none;
+  font-family: var(--sg-font-mono);
+  font-size: 10px;
+  color: var(--sg-text-muted);
+}
+
+.scale-bar-line {
+  height: 5px;
+  border-left: 1.5px solid var(--sg-text-muted);
+  border-right: 1.5px solid var(--sg-text-muted);
+  border-bottom: 1.5px solid var(--sg-text-muted);
+}
+
+.canvas-prompt-strip {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: var(--sg-radius-md);
+  border: 1px solid var(--sg-border-subtle);
+  background: var(--sg-bg-floating);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--sg-shadow-sm);
+  font-size: 11px;
+  color: var(--sg-text-secondary);
+  white-space: nowrap;
+  max-width: calc(100% - 280px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.canvas-prompt-strip strong {
+  color: var(--sg-text-primary);
+  font-weight: 600;
+}
+
+.canvas-zoom-hud {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  z-index: 12;
+}
+
+.zoom-reset-btn {
+  border: none;
+  background: transparent;
+  color: var(--sg-text-primary);
+  font-family: var(--sg-font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 5px;
+  border-radius: var(--sg-radius-xs);
+  cursor: pointer;
+}
+
+.zoom-reset-btn:hover {
+  background: var(--sg-bg-surface-hover);
+}
+
+/* Help Popover */
+.help-popover {
+  position: fixed;
+  top: 46px;
+  right: 16px;
+  z-index: 50;
+  width: 360px;
+  background: var(--sg-bg-surface);
+  border: 1px solid var(--sg-border-default);
+  border-radius: var(--sg-radius-md);
+  box-shadow: var(--sg-shadow-md);
+  overflow: hidden;
+}
+
+.help-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--sg-border-subtle);
+  font-size: 12px;
+}
+
+.help-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11.5px;
+}
+
+.help-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--sg-text-secondary);
+}
+
+.help-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--sg-text-primary);
+  font-weight: 500;
+}
+
+.help-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--sg-text-secondary);
+  line-height: 1.4;
 }
 
 .numeric-hud {

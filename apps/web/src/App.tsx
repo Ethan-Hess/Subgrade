@@ -10,7 +10,8 @@ import {
 } from "@subgrade/geometry";
 import { defaultRulePackRegistry, type RuleFinding } from "@subgrade/rule-engine";
 import { UTAH_PRICE_BOOK, pack1DLumber, pack2DDrywallSheets } from "@subgrade/takeoff";
-import { BasementCanvas, type FocusRequest } from "./components/BasementCanvas.js";
+import { BasementCanvas, type FocusRequest, type ZoomCommand } from "./components/BasementCanvas.js";
+import { HelpPopover } from "./components/HelpPopover.js";
 import { ProjectMenu } from "./components/ProjectMenu.js";
 import { findEntityRefById } from "./components/PropertyInspector.js";
 import { Sidebar } from "./components/Sidebar.js";
@@ -33,13 +34,17 @@ import {
   Button,
   FloatingBar,
   IconButton,
+  IconFit,
   IconMagnet,
   IconMoon,
   IconRedo,
   IconSun,
   IconUndo,
+  IconZoomIn,
+  IconZoomOut,
   Select,
 } from "./ui/index.js";
+import { getToolGuidance } from "./utils/toolGuidance.js";
 
 function createSeedEditorState() {
   const reconciledRooms = reconcileRooms(SAMPLE_UTAH_PROJECT);
@@ -63,6 +68,22 @@ export function App() {
   const [importError, setImportError] = useState<string | null>(null);
   const [hoveredFinding, setHoveredFinding] = useState<RuleFinding | null>(null);
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
+  const [zoomCommand, setZoomCommand] = useState<ZoomCommand | null>(null);
+  const [isDrafting, setIsDrafting] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+
+  const triggerZoom = useCallback((kind: ZoomCommand["kind"]) => {
+    setZoomCommand((prev) => ({ kind, nonce: (prev?.nonce ?? 0) + 1 }));
+  }, []);
+
+  const guidance = useMemo(
+    () => getToolGuidance(state.activeTool, isDrafting),
+    [state.activeTool, isDrafting],
+  );
+
+  // 2 px/inch at scale=1 -> 4 ft = 48 in = 96 px at 100%
+  const scaleBarFeet = zoom < 0.5 ? 8 : zoom > 1.8 ? 2 : 4;
+  const scaleBarWidthPx = Math.round(scaleBarFeet * 12 * 2 * zoom);
 
   const { status: autosaveStatus } = useAutosave({
     present: state.present,
@@ -186,7 +207,7 @@ export function App() {
             </IconButton>
           </div>
 
-          <label className="control-group">
+          <label className="control-group" title="Filter canvas visibility by construction phase">
             <span>Phase</span>
             <select
               value={state.activePhaseFilter}
@@ -206,6 +227,15 @@ export function App() {
             </select>
           </label>
 
+          <Button
+            variant={helpOpen ? "primary" : "ghost"}
+            size="sm"
+            aria-expanded={helpOpen}
+            onClick={() => setHelpOpen((o) => !o)}
+          >
+            ? Guide
+          </Button>
+
           <IconButton
             size="sm"
             className="topbar-icon-btn"
@@ -217,6 +247,8 @@ export function App() {
           </IconButton>
         </div>
       </header>
+
+      {helpOpen && <HelpPopover onClose={() => setHelpOpen(false)} />}
 
       {importError && (
         <div className="import-error-banner" role="alert">
@@ -287,11 +319,60 @@ export function App() {
             findings={compliance.findings}
             hoveredFinding={hoveredFinding}
             focusRequest={focusRequest}
+            zoomCommand={zoomCommand}
             cancelDraftSignal={cancelDraftSignal}
             dispatch={dispatch}
             onCursorMove={handleCursorMove}
             onZoomChange={handleZoomChange}
+            onDraftingChange={setIsDrafting}
           />
+
+          <div className="canvas-scale-bar tabular-nums" aria-hidden="true">
+            <div className="scale-bar-line" style={{ width: `${scaleBarWidthPx}px` }} />
+            <span>{scaleBarFeet}&apos;-0&quot;</span>
+          </div>
+
+          <div className="canvas-prompt-strip" role="status" aria-live="polite">
+            <strong>{guidance.title}:</strong>
+            <span>{guidance.hint}</span>
+          </div>
+
+          <div className="canvas-zoom-hud">
+            <FloatingBar>
+              <IconButton
+                size="sm"
+                aria-label="Zoom Out"
+                title="Zoom Out"
+                onClick={() => triggerZoom("out")}
+              >
+                <IconZoomOut />
+              </IconButton>
+              <button
+                type="button"
+                className="zoom-reset-btn tabular-nums"
+                title="Reset Zoom to 100%"
+                onClick={() => triggerZoom("reset")}
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+              <IconButton
+                size="sm"
+                aria-label="Zoom In"
+                title="Zoom In"
+                onClick={() => triggerZoom("in")}
+              >
+                <IconZoomIn />
+              </IconButton>
+              <IconButton
+                size="sm"
+                aria-label="Fit Plan to Screen"
+                title="Fit Plan to Screen"
+                onClick={() => triggerZoom("fit")}
+              >
+                <IconFit />
+              </IconButton>
+            </FloatingBar>
+          </div>
         </div>
 
         <Sidebar

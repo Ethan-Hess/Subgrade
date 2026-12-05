@@ -54,6 +54,11 @@ import {
   toPx,
 } from "./canvas/canvasUnits.js";
 
+export interface ZoomCommand {
+  kind: "in" | "out" | "reset" | "fit";
+  nonce: number;
+}
+
 interface BasementCanvasProps {
   project: BasementProject;
   theme?: ThemeMode;
@@ -68,10 +73,12 @@ interface BasementCanvasProps {
   findings?: readonly RuleFinding[];
   hoveredFinding?: RuleFinding | null;
   focusRequest?: FocusRequest | null;
+  zoomCommand?: ZoomCommand | null;
   cancelDraftSignal?: number;
   dispatch: (action: EditorAction) => void;
   onCursorMove: (point: Point2D) => void;
   onZoomChange: (scale: number) => void;
+  onDraftingChange?: (isDrafting: boolean) => void;
 }
 
 function getFixtureCenterEighths(
@@ -206,10 +213,12 @@ export function BasementCanvas({
   findings = [],
   hoveredFinding = null,
   focusRequest = null,
+  zoomCommand = null,
   cancelDraftSignal = 0,
   dispatch,
   onCursorMove,
   onZoomChange,
+  onDraftingChange,
 }: BasementCanvasProps) {
   const canvasTheme = getCanvasTheme(theme);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -582,13 +591,26 @@ export function BasementCanvas({
     const stage = e.target.getStage();
     if (!stage) return;
 
+    const isZoomGesture = e.evt.ctrlKey || e.evt.metaKey || e.evt.shiftKey;
+    if (!isZoomGesture) {
+      // Industry-standard 2-finger trackpad scroll pans up/down/left/right
+      setStagePos((prev) => ({
+        x: prev.x - e.evt.deltaX,
+        y: prev.y - e.evt.deltaY,
+      }));
+      return;
+    }
+
     const pointer = stage.getPointerPosition();
     if (!pointer) return;
 
-    const scaleBy = 1.08;
+    // On macOS, Shift+Scroll often converts vertical deltaY into horizontal deltaX
+    const rawDelta =
+      Math.abs(e.evt.deltaY) >= Math.abs(e.evt.deltaX) ? e.evt.deltaY : e.evt.deltaX;
+    const sensitivity = e.evt.ctrlKey ? 0.012 : 0.003;
     const oldScale = scale;
-    const nextScale = e.evt.deltaY > 0 ? oldScale / scaleBy : oldScale * scaleBy;
-    const clampedScale = Math.min(4, Math.max(0.25, nextScale));
+    const nextScale = oldScale * Math.exp(-rawDelta * sensitivity);
+    const clampedScale = Math.min(6, Math.max(0.15, nextScale));
 
     const mousePointTo = {
       x: (pointer.x - stagePos.x) / oldScale,
@@ -929,10 +951,91 @@ export function BasementCanvas({
     return { left, top };
   }, [currentAnchor, cursorSnap.point, scale, size.height, size.width, stagePos.x, stagePos.y]);
 
+  useEffect(() => {
+    onDraftingChange?.(Boolean(draftStart) || foundationDraft.length > 0);
+  }, [draftStart, foundationDraft.length, onDraftingChange]);
+
+  useEffect(() => {
+    if (!zoomCommand) return;
+    const center = { x: size.width / 2, y: size.height / 2 };
+
+    if (zoomCommand.kind === "fit") {
+      const pts: Point2D[] = [];
+      for (const fw of project.existingConditions.foundationWalls) {
+        pts.push(...fw.path);
+      }
+      for (const wall of project.proposedLayers.framedWalls) {
+        pts.push(wall.startPoint, wall.endPoint);
+      }
+      if (pts.length === 0) {
+        setScale(1);
+        onZoomChange(1);
+        setStagePos({ x: 70, y: 70 });
+        return;
+      }
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const pt of pts) {
+        const px = toPx(pt.x);
+        const py = toPx(pt.y);
+        if (px < minX) minX = px;
+        if (py < minY) minY = py;
+        if (px > maxX) maxX = px;
+        if (py > maxY) maxY = py;
+      }
+      const boxW = Math.max(80, maxX - minX);
+      const boxH = Math.max(80, maxY - minY);
+      const padding = 80;
+      const fitScale = Math.min(
+        2.5,
+        Math.max(0.2, Math.min((size.width - padding) / boxW, (size.height - padding) / boxH)),
+      );
+      const midX = (minX + maxX) / 2;
+      const midY = (minY + maxY) / 2;
+      setScale(fitScale);
+      onZoomChange(fitScale);
+      setStagePos({
+        x: size.width / 2 - midX * fitScale,
+        y: size.height / 2 - midY * fitScale,
+      });
+      return;
+    }
+
+    const nextScale =
+      zoomCommand.kind === "reset"
+        ? 1
+        : zoomCommand.kind === "in"
+          ? Math.min(6, scale * 1.25)
+          : Math.max(0.15, scale / 1.25);
+
+    const worldCenter = {
+      x: (center.x - stagePos.x) / scale,
+      y: (center.y - stagePos.y) / scale,
+    };
+    setScale(nextScale);
+    onZoomChange(nextScale);
+    setStagePos({
+      x: center.x - worldCenter.x * nextScale,
+      y: center.y - worldCenter.y * nextScale,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoomCommand?.nonce]);
+
   return (
     <div
       ref={containerRef}
-      className={`canvas-container tool-${activeTool} ${stageDraggable ? "is-panning" : ""}`}
+      className={`canvas-container canvas-wrapper tool-${activeTool} ${stageDraggable ? "is-panning" : ""}`}
+      data-cursor={
+        isMiddlePanning
+          ? "grabbing"
+          : stageDraggable
+            ? "grab"
+            : activeTool === "select"
+              ? "default"
+              : "crosshair"
+      }
     >
       <Stage
         width={size.width}
@@ -1796,34 +1899,61 @@ export function BasementCanvas({
 
             if (cursorSnap.snapKind === "endpoint") {
               return (
-                <Rect
-                  x={sx - 5}
-                  y={sy - 5}
-                  width={10}
-                  height={10}
-                  stroke={canvasTheme.snapEndpoint}
-                  strokeWidth={2}
-                />
+                <Group>
+                  <Rect
+                    x={sx - 5}
+                    y={sy - 5}
+                    width={10}
+                    height={10}
+                    stroke={canvasTheme.snapEndpoint}
+                    strokeWidth={2}
+                  />
+                  <Text
+                    x={sx + 9}
+                    y={sy - 6}
+                    text="Endpoint"
+                    fontSize={10}
+                    fill={canvasTheme.snapEndpoint}
+                  />
+                </Group>
               );
             }
             if (cursorSnap.snapKind === "midpoint") {
               return (
-                <Line
-                  points={[sx, sy - 6, sx + 5.5, sy + 4.5, sx - 5.5, sy + 4.5]}
-                  closed
-                  stroke={canvasTheme.snapMidpoint}
-                  strokeWidth={2}
-                />
+                <Group>
+                  <Line
+                    points={[sx, sy - 6, sx + 5.5, sy + 4.5, sx - 5.5, sy + 4.5]}
+                    closed
+                    stroke={canvasTheme.snapMidpoint}
+                    strokeWidth={2}
+                  />
+                  <Text
+                    x={sx + 9}
+                    y={sy - 6}
+                    text="Midpoint"
+                    fontSize={10}
+                    fill={canvasTheme.snapMidpoint}
+                  />
+                </Group>
               );
             }
             if (cursorSnap.snapKind === "face") {
               return (
-                <Line
-                  points={[sx, sy - 6, sx + 6, sy, sx, sy + 6, sx - 6, sy]}
-                  closed
-                  stroke={canvasTheme.snapFace}
-                  strokeWidth={2}
-                />
+                <Group>
+                  <Line
+                    points={[sx, sy - 6, sx + 6, sy, sx, sy + 6, sx - 6, sy]}
+                    closed
+                    stroke={canvasTheme.snapFace}
+                    strokeWidth={2}
+                  />
+                  <Text
+                    x={sx + 9}
+                    y={sy - 6}
+                    text="Wall Face"
+                    fontSize={10}
+                    fill={canvasTheme.snapFace}
+                  />
+                </Group>
               );
             }
             return (

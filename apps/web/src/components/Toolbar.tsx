@@ -1,10 +1,9 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { CadTool, EditorAction, SelectedEntityRef } from "../state/editorReducer.js";
 import {
   Divider,
   IconBathFixture,
   IconBeam,
-  IconButton,
   IconElectricalPanel,
   IconFoundation,
   IconMeasure,
@@ -17,6 +16,7 @@ import {
   IconTrash,
   IconWall,
   IconWindowBuck,
+  Kbd,
 } from "../ui/index.js";
 
 interface ToolbarProps {
@@ -29,71 +29,182 @@ interface ToolButtonDef {
   id: CadTool;
   label: string;
   shortcut?: string;
+  description: string;
   icon: ReactNode;
 }
 
 const PRIMARY_TOOLS: readonly ToolButtonDef[] = [
-  { id: "select", label: "Select", shortcut: "V", icon: <IconSelect /> },
-  { id: "framed_wall", label: "Framed Wall", shortcut: "W", icon: <IconWall /> },
-  { id: "foundation", label: "Foundation", shortcut: "F", icon: <IconFoundation /> },
-  { id: "opening", label: "Opening", shortcut: "D", icon: <IconOpening /> },
-  { id: "bath_fixture", label: "Bath Fixture", shortcut: "B", icon: <IconBathFixture /> },
-  { id: "measure", label: "Measure", shortcut: "M", icon: <IconMeasure /> },
-  { id: "pan", label: "Pan", shortcut: "H", icon: <IconPan /> },
+  {
+    id: "select",
+    label: "Select",
+    shortcut: "V",
+    description: "Select, move, or resize elements",
+    icon: <IconSelect />,
+  },
+  {
+    id: "framed_wall",
+    label: "Framed Wall",
+    shortcut: "W",
+    description: "Draw proposed interior 2x4 / 2x6 walls",
+    icon: <IconWall />,
+  },
+  {
+    id: "foundation",
+    label: "Foundation",
+    shortcut: "F",
+    description: "Trace existing concrete perimeter",
+    icon: <IconFoundation />,
+  },
+  {
+    id: "opening",
+    label: "Door / Window",
+    shortcut: "D",
+    description: "Place interior doors or egress windows",
+    icon: <IconOpening />,
+  },
+  {
+    id: "bath_fixture",
+    label: "Bath Fixture",
+    shortcut: "B",
+    description: "Place toilet, vanity, shower, or tub",
+    icon: <IconBathFixture />,
+  },
+  {
+    id: "measure",
+    label: "Measure",
+    shortcut: "M",
+    description: "Measure exact distance in ft-in",
+    icon: <IconMeasure />,
+  },
+  {
+    id: "pan",
+    label: "Pan",
+    shortcut: "H",
+    description: "Drag to pan (or use 2-finger scroll)",
+    icon: <IconPan />,
+  },
 ];
 
 const EXISTING_CONDITION_TOOLS: readonly ToolButtonDef[] = [
-  { id: "post", label: "Structural Post", icon: <IconPost /> },
-  { id: "beam", label: "Structural Beam", icon: <IconBeam /> },
-  { id: "soffit", label: "HVAC Soffit", icon: <IconSoffit /> },
-  { id: "electrical_panel", label: "Electrical Panel", icon: <IconElectricalPanel /> },
-  { id: "plumbing_stub", label: "Plumbing Stub-Out", icon: <IconPlumbingStub /> },
-  { id: "window_buck", label: "Window Buck", icon: <IconWindowBuck /> },
+  {
+    id: "post",
+    label: "Post",
+    description: "Mark existing structural column/post",
+    icon: <IconPost />,
+  },
+  {
+    id: "beam",
+    label: "Beam",
+    description: "Mark existing overhead flush/drop beam",
+    icon: <IconBeam />,
+  },
+  {
+    id: "soffit",
+    label: "HVAC Soffit",
+    description: "Mark low-clearance ductwork soffit",
+    icon: <IconSoffit />,
+  },
+  {
+    id: "electrical_panel",
+    label: "Elec Panel",
+    description: "Mark main breaker panel (NEC clearance)",
+    icon: <IconElectricalPanel />,
+  },
+  {
+    id: "plumbing_stub",
+    label: "Plumbing Stub",
+    description: "Mark rough-in drain or supply stub",
+    icon: <IconPlumbingStub />,
+  },
+  {
+    id: "window_buck",
+    label: "Window Buck",
+    description: "Mark existing foundation window opening",
+    icon: <IconWindowBuck />,
+  },
 ];
 
 export function Toolbar({ activeTool, selectedEntity, dispatch }: ToolbarProps) {
+  const [collapsed, setCollapsed] = useState(false);
+
   const renderToolButton = (tool: ToolButtonDef) => {
     const isActive = activeTool === tool.id;
-    const tooltip = tool.shortcut ? `${tool.label} (${tool.shortcut})` : tool.label;
+    const tooltip = tool.shortcut
+      ? `${tool.label} (${tool.shortcut}) — ${tool.description}`
+      : `${tool.label} — ${tool.description}`;
     return (
-      <IconButton
+      <button
         key={tool.id}
-        active={isActive}
-        aria-label={tooltip}
+        type="button"
+        className={`palette-tool-btn ${isActive ? "is-active" : ""}`}
+        aria-pressed={isActive}
+        aria-label={tool.shortcut ? `${tool.label} (${tool.shortcut})` : tool.label}
         title={tooltip}
         data-tool={tool.id}
         onClick={() => dispatch({ type: "SET_TOOL", tool: tool.id })}
       >
-        {tool.icon}
-      </IconButton>
+        <span className="palette-tool-icon">{tool.icon}</span>
+        {!collapsed && (
+          <>
+            <span className="palette-tool-label">{tool.label}</span>
+            {tool.shortcut && <Kbd>{tool.shortcut}</Kbd>}
+          </>
+        )}
+      </button>
     );
   };
 
   return (
-    <aside className="cad-toolbar" role="toolbar" aria-label="CAD Drafting Tools">
-      <div className="tool-rail-group" aria-label="Drafting Tools">
-        <span className="tool-rail-heading">Draft</span>
+    <aside
+      className={`cad-toolbar ${collapsed ? "is-collapsed" : "is-expanded"}`}
+      role="toolbar"
+      aria-label="CAD Drafting Tools"
+    >
+      <div className="palette-header">
+        {!collapsed && <span className="palette-title">Tools</span>}
+        <button
+          type="button"
+          className="palette-collapse-btn"
+          aria-label={collapsed ? "Expand tool labels" : "Collapse tool labels"}
+          title={collapsed ? "Expand tool labels" : "Collapse to icon rail"}
+          onClick={() => setCollapsed((c) => !c)}
+        >
+          {collapsed ? "»" : "«"}
+        </button>
+      </div>
+
+      <div className="tool-rail-group" aria-label="Draw Proposed">
+        <span className="tool-rail-heading">{collapsed ? "Draw" : "Draw Proposed"}</span>
         {PRIMARY_TOOLS.map(renderToolButton)}
       </div>
 
       <Divider />
 
-      <div className="tool-rail-group" aria-label="Existing Condition Tools">
-        <span className="tool-rail-heading">Exist</span>
+      <div className="tool-rail-group" aria-label="Existing Site">
+        <span className="tool-rail-heading">{collapsed ? "Site" : "Existing Site"}</span>
         {EXISTING_CONDITION_TOOLS.map(renderToolButton)}
       </div>
 
       <div className="tool-rail-footer">
         <Divider />
-        <IconButton
-          className="tool-btn-danger"
+        <button
+          type="button"
+          className="palette-tool-btn tool-btn-danger"
           disabled={!selectedEntity}
           aria-label="Delete Selected (Delete)"
           title="Delete Selected (Delete / Backspace)"
           onClick={() => dispatch({ type: "DELETE_ENTITY" })}
         >
-          <IconTrash />
-        </IconButton>
+          <span className="palette-tool-icon">
+            <IconTrash />
+          </span>
+          {!collapsed && (
+            <>
+              <span className="palette-tool-label">Delete</span>
+              <Kbd>Del</Kbd>
+            </>
+          )}
+        </button>
       </div>
     </aside>
   );
