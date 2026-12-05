@@ -15,6 +15,7 @@
   --sg-bg-surface-hover: #ececef;
   --sg-bg-surface-active: #eef2ff;
   --sg-bg-floating: rgba(255, 255, 255, 0.94);
+  --sg-bg-backdrop: rgba(24, 24, 27, 0.36);
   --sg-bg-input: #f4f4f5;
   --sg-bg-kbd: #f4f4f5;
   --sg-bg-tooltip: #18181b;
@@ -98,6 +99,7 @@
   --sg-bg-surface-hover: #2e2e34;
   --sg-bg-surface-active: rgba(59, 130, 246, 0.16);
   --sg-bg-floating: rgba(30, 30, 34, 0.94);
+  --sg-bg-backdrop: rgba(0, 0, 0, 0.56);
   --sg-bg-input: #26262b;
   --sg-bg-kbd: #2e2e34;
   --sg-bg-tooltip: #f4f4f5;

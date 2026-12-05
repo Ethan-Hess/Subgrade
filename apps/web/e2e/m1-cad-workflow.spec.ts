@@ -10,7 +10,8 @@ test.describe("M1 CAD Workflow & Persistence E2E", () => {
     const canvas = page.locator("canvas").first();
     await expect(canvas).toBeVisible();
 
-    // 1. Start from New Blank layout
+    // 1. Start from New Blank layout via Project menu
+    await page.getByRole("button", { name: "Project" }).click();
     await page.getByRole("button", { name: "New Blank" }).click();
     await page.getByRole("tab", { name: "Inspector" }).click();
     await expect(page.getByText("Resolved Rooms (0)")).toBeVisible();
@@ -66,6 +67,7 @@ test.describe("M1 CAD Workflow & Persistence E2E", () => {
     await expect(page.getByText(/M1505\.4/i)).toBeVisible();
 
     // 7. Export .subgrade.json, reset to blank, and re-import
+    await page.getByRole("button", { name: "Project" }).click();
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Export .subgrade.json" }).click(),
@@ -89,6 +91,7 @@ test.describe("M1 CAD Workflow & Persistence E2E", () => {
     expect(exportedJson.project.proposedLayers.bathFixtures.length).toBeGreaterThanOrEqual(1);
     expect(exportedJson.project.proposedLayers.rooms[0]?.targetUse).toBe("bathroom");
 
+    await page.getByRole("button", { name: "Project" }).click();
     await page.getByRole("button", { name: "New Blank" }).click();
     await page.getByRole("tab", { name: "Inspector" }).click();
     await expect(page.getByText("Resolved Rooms (0)")).toBeVisible();

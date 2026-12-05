@@ -10,6 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint:tokens": "node scripts/check-tokens.mjs",
+    "lint:ui": "node scripts/check-ui.mjs",
+    "check:ui": "pnpm typecheck && pnpm lint:tokens && pnpm lint:ui && pnpm test",
     "test": "vitest run src --passWithNoTests",
     "test:e2e": "playwright test"
   },

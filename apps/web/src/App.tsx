@@ -5,17 +5,31 @@ import {
   FINE_SNAP_EIGHTHS,
   formatArchitectural,
   reconcileRooms,
+  type BasementProject,
   type ConstructionPhase,
   type Point2D,
 } from "@subgrade/geometry";
 import { defaultRulePackRegistry, type RuleFinding } from "@subgrade/rule-engine";
 import { UTAH_PRICE_BOOK, pack1DLumber, pack2DDrywallSheets } from "@subgrade/takeoff";
-import { BasementCanvas, type FocusRequest, type ZoomCommand } from "./components/BasementCanvas.js";
+import {
+  BasementCanvas,
+  type FocusRequest,
+  type ZoomCommand,
+} from "./components/BasementCanvas.js";
+import { CommandPalette } from "./components/CommandPalette.js";
 import { HelpPopover } from "./components/HelpPopover.js";
-import { ProjectMenu } from "./components/ProjectMenu.js";
+import { NewProjectDialog } from "./components/NewProjectDialog.js";
+import { ProjectMenu, triggerProjectJsonExport } from "./components/ProjectMenu.js";
 import { findEntityRefById } from "./components/PropertyInspector.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { Toolbar } from "./components/Toolbar.js";
+import { LayersPopover } from "./components/canvas/LayersPopover.js";
+import { SelectionContextBar } from "./components/canvas/SelectionContextBar.js";
+import {
+  DEFAULT_CANVAS_VISIBILITY,
+  type CanvasVisibility,
+} from "./components/canvas/canvasVisibility.js";
+import { ResizableSidebar } from "./components/sidebar/ResizableSidebar.js";
 import { useTheme } from "./design-system/useTheme.js";
 import { useAutosave } from "./persistence/useAutosave.js";
 import {
@@ -25,10 +39,7 @@ import {
   OPENING_PRESETS,
 } from "./presets/cadPresets.js";
 import { SAMPLE_UTAH_PROJECT } from "./sampleProject.js";
-import {
-  createInitialEditorState,
-  editorReducer,
-} from "./state/editorReducer.js";
+import { createInitialEditorState, editorReducer } from "./state/editorReducer.js";
 import { useKeyboardShortcuts } from "./state/useKeyboardShortcuts.js";
 import {
   Button,
@@ -38,11 +49,16 @@ import {
   IconMagnet,
   IconMoon,
   IconRedo,
+  IconSearch,
   IconSun,
   IconUndo,
   IconZoomIn,
   IconZoomOut,
+  Kbd,
+  SegmentedControl,
   Select,
+  ToastProvider,
+  useToast,
 } from "./ui/index.js";
 import { getToolGuidance } from "./utils/toolGuidance.js";
 
@@ -57,8 +73,9 @@ function createSeedEditorState() {
   });
 }
 
-export function App() {
+function AppContent() {
   const { theme, toggleTheme } = useTheme();
+  const { pushToast } = useToast();
   const [state, dispatch] = useReducer(editorReducer, undefined, createSeedEditorState);
   const [cursor, setCursor] = useState<Point2D>({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
@@ -71,6 +88,9 @@ export function App() {
   const [zoomCommand, setZoomCommand] = useState<ZoomCommand | null>(null);
   const [isDrafting, setIsDrafting] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const [visibility, setVisibility] = useState<CanvasVisibility>(DEFAULT_CANVAS_VISIBILITY);
 
   const triggerZoom = useCallback((kind: ZoomCommand["kind"]) => {
     setZoomCommand((prev) => ({ kind, nonce: (prev?.nonce ?? 0) + 1 }));
@@ -109,6 +129,8 @@ export function App() {
     selectedEntity: state.selectedEntity,
     activeTool: state.activeTool,
     onCancelDraft: handleCancelDraft,
+    onOpenCommandPalette: () => setCommandPaletteOpen((o) => !o),
+    onToggleHelp: () => setHelpOpen((o) => !o),
   });
 
   const compliance = useMemo(
@@ -148,6 +170,21 @@ export function App() {
     [],
   );
 
+  const handleFocusEntityId = useCallback((entityId: string) => {
+    setFocusRequest((prev) => ({
+      entityIds: [entityId],
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+  }, []);
+
+  const handleFocusRoom = useCallback(
+    (roomId: string) => {
+      dispatch({ type: "SELECT_ENTITY", entity: { kind: "room", id: roomId } });
+      handleFocusEntityId(roomId);
+    },
+    [handleFocusEntityId],
+  );
+
   const handleSelectFinding = useCallback(
     (finding: RuleFinding) => {
       const firstId = finding.entityIds[0];
@@ -168,6 +205,20 @@ export function App() {
     [state.present],
   );
 
+  const handleCreateTemplateProject = useCallback(
+    (nextProject: BasementProject, label: string) => {
+      setImportError(null);
+      dispatch({ type: "LOAD_PROJECT", project: nextProject });
+      triggerZoom("fit");
+      pushToast({
+        title: `Created ${label}`,
+        description: `${nextProject.proposedLayers.rooms.length} room(s) ready to edit.`,
+        tone: "pass",
+      });
+    },
+    [pushToast, triggerZoom],
+  );
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -182,6 +233,7 @@ export function App() {
             autosaveStatus={autosaveStatus}
             dispatch={dispatch}
             onImportError={setImportError}
+            onOpenTemplates={() => setNewProjectOpen(true)}
           />
 
           <div className="topbar-history" role="group" aria-label="History">
@@ -209,7 +261,7 @@ export function App() {
 
           <label className="control-group" title="Filter canvas visibility by construction phase">
             <span>Phase</span>
-            <select
+            <Select
               value={state.activePhaseFilter}
               onChange={(e) =>
                 dispatch({
@@ -224,8 +276,20 @@ export function App() {
                   {phase}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-label="Command Palette"
+            title="Open Command Palette (Cmd/Ctrl+K)"
+            onClick={() => setCommandPaletteOpen(true)}
+          >
+            <IconSearch />
+            <span>Commands</span>
+            <Kbd>⌘K</Kbd>
+          </Button>
 
           <Button
             variant={helpOpen ? "primary" : "ghost"}
@@ -267,43 +331,60 @@ export function App() {
         />
 
         <div className="canvas-stage">
-          {(state.activeTool === "opening" || state.activeTool === "bath_fixture") && (
+          {(state.activeTool === "opening" ||
+            state.activeTool === "bath_fixture" ||
+            state.selectedEntity !== null) && (
             <div className="canvas-floating-top">
-              <FloatingBar>
-                {state.activeTool === "opening" ? (
-                  <>
-                    <span className="floating-bar-label">Opening Preset</span>
-                    <Select
-                      aria-label="Opening Preset"
-                      value={openingPresetId}
-                      onChange={(e) => setOpeningPresetId(e.target.value)}
-                    >
-                      {OPENING_PRESETS.map((preset) => (
-                        <option key={preset.id} value={preset.id}>
-                          {preset.label}
-                        </option>
-                      ))}
-                    </Select>
-                  </>
-                ) : (
-                  <>
-                    <span className="floating-bar-label">Fixture Preset</span>
-                    <Select
-                      aria-label="Fixture Preset"
-                      value={fixturePresetId}
-                      onChange={(e) => setFixturePresetId(e.target.value)}
-                    >
-                      {BATH_FIXTURE_PRESETS.map((preset) => (
-                        <option key={preset.id} value={preset.id}>
-                          {preset.label}
-                        </option>
-                      ))}
-                    </Select>
-                  </>
-                )}
-              </FloatingBar>
+              {(state.activeTool === "opening" || state.activeTool === "bath_fixture") && (
+                <FloatingBar>
+                  {state.activeTool === "opening" ? (
+                    <>
+                      <span className="floating-bar-label">Opening Preset</span>
+                      <Select
+                        aria-label="Opening Preset"
+                        value={openingPresetId}
+                        onChange={(e) => setOpeningPresetId(e.target.value)}
+                      >
+                        {OPENING_PRESETS.map((preset) => (
+                          <option key={preset.id} value={preset.id}>
+                            {preset.label}
+                          </option>
+                        ))}
+                      </Select>
+                    </>
+                  ) : (
+                    <>
+                      <span className="floating-bar-label">Fixture Preset</span>
+                      <Select
+                        aria-label="Fixture Preset"
+                        value={fixturePresetId}
+                        onChange={(e) => setFixturePresetId(e.target.value)}
+                      >
+                        {BATH_FIXTURE_PRESETS.map((preset) => (
+                          <option key={preset.id} value={preset.id}>
+                            {preset.label}
+                          </option>
+                        ))}
+                      </Select>
+                    </>
+                  )}
+                </FloatingBar>
+              )}
+
+              {state.selectedEntity !== null && (
+                <SelectionContextBar
+                  project={state.present}
+                  selectedEntity={state.selectedEntity}
+                  dispatch={dispatch}
+                  onFocusEntity={handleFocusEntityId}
+                />
+              )}
             </div>
           )}
+
+          <div className="canvas-top-right-hud">
+            <LayersPopover visibility={visibility} onChange={setVisibility} />
+          </div>
 
           <BasementCanvas
             project={state.present}
@@ -315,6 +396,7 @@ export function App() {
             anchorSnapEnabled={state.anchorSnapEnabled}
             openingPresetId={openingPresetId}
             fixturePresetId={fixturePresetId}
+            visibility={visibility}
             highlightedEntityIds={highlightedEntityIds}
             findings={compliance.findings}
             hoveredFinding={hoveredFinding}
@@ -347,14 +429,15 @@ export function App() {
               >
                 <IconZoomOut />
               </IconButton>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 className="zoom-reset-btn tabular-nums"
                 title="Reset Zoom to 100%"
                 onClick={() => triggerZoom("reset")}
               >
                 {Math.round(zoom * 100)}%
-              </button>
+              </Button>
               <IconButton
                 size="sm"
                 aria-label="Zoom In"
@@ -375,41 +458,37 @@ export function App() {
           </div>
         </div>
 
-        <Sidebar
-          project={state.present}
-          selectedEntity={state.selectedEntity}
-          dispatch={dispatch}
-          compliance={compliance}
-          lumberPack={lumberPack}
-          drywallPack={drywallPack}
-          priceBook={UTAH_PRICE_BOOK}
-          onSelectFinding={handleSelectFinding}
-          onHoverFinding={setHoveredFinding}
-        />
+        <ResizableSidebar>
+          <Sidebar
+            project={state.present}
+            selectedEntity={state.selectedEntity}
+            dispatch={dispatch}
+            compliance={compliance}
+            lumberPack={lumberPack}
+            drywallPack={drywallPack}
+            priceBook={UTAH_PRICE_BOOK}
+            onSelectFinding={handleSelectFinding}
+            onHoverFinding={setHoveredFinding}
+          />
+        </ResizableSidebar>
       </main>
 
       <footer className="statusbar">
         <div className="statusbar-left">
-          <div className="sg-segmented" role="group" aria-label="Grid Snap">
-            <button
-              type="button"
-              className={`sg-segmented__btn ${state.snapStepEighths === COARSE_SNAP_EIGHTHS ? "active" : ""}`}
-              onClick={() =>
-                dispatch({ type: "SET_SNAP_STEP", snapStepEighths: COARSE_SNAP_EIGHTHS })
-              }
-            >
-              Snap 1&quot;
-            </button>
-            <button
-              type="button"
-              className={`sg-segmented__btn ${state.snapStepEighths === FINE_SNAP_EIGHTHS ? "active" : ""}`}
-              onClick={() =>
-                dispatch({ type: "SET_SNAP_STEP", snapStepEighths: FINE_SNAP_EIGHTHS })
-              }
-            >
-              Snap 1/4&quot;
-            </button>
-          </div>
+          <SegmentedControl
+            ariaLabel="Grid Snap"
+            value={state.snapStepEighths === FINE_SNAP_EIGHTHS ? "fine" : "coarse"}
+            onChange={(val) =>
+              dispatch({
+                type: "SET_SNAP_STEP",
+                snapStepEighths: val === "fine" ? FINE_SNAP_EIGHTHS : COARSE_SNAP_EIGHTHS,
+              })
+            }
+            options={[
+              { value: "coarse", label: 'Snap 1"' },
+              { value: "fine", label: 'Snap 1/4"' },
+            ]}
+          />
 
           <IconButton
             size="sm"
@@ -432,6 +511,40 @@ export function App() {
           <span>{Math.round(zoom * 100)}%</span>
         </div>
       </footer>
+
+      <CommandPalette
+        open={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        project={state.present}
+        findings={compliance.findings}
+        snapStepEighths={state.snapStepEighths}
+        anchorSnapEnabled={state.anchorSnapEnabled}
+        theme={theme}
+        dispatch={dispatch}
+        onSelectFinding={handleSelectFinding}
+        onFocusRoom={handleFocusRoom}
+        onToggleTheme={toggleTheme}
+        onOpenNewProject={() => setNewProjectOpen(true)}
+        onExportJson={() => {
+          const filename = triggerProjectJsonExport(state.present);
+          pushToast({ title: "Exported Project", description: filename, tone: "pass" });
+        }}
+        onTriggerFit={() => triggerZoom("fit")}
+      />
+
+      <NewProjectDialog
+        open={newProjectOpen}
+        onClose={() => setNewProjectOpen(false)}
+        onCreateProject={handleCreateTemplateProject}
+      />
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <ToastProvider>
+      <AppContent />
+    </ToastProvider>
   );
 }

@@ -1,24 +1,28 @@
 ---
 name: subgrade-design-system
-description: Use when creating or modifying React UI components, CSS, or Konva canvas styling in @subgrade/web. Enforces semantic tokens, Light/Dark mode compatibility, and typed UI primitives.
+description: Use when creating or modifying React UI components, CSS, or Konva canvas styling in @subgrade/web. Enforces semantic tokens, Light/Dark mode compatibility, typed UI primitives, and modular registries.
 ---
 
 # Subgrade Design System (`@subgrade/web`)
 
 ## Core Rules
-1. **No raw color literals** (`#hex`, `rgb(...)`, `rgba(...)`) in `apps/web/src/components/`, `apps/web/src/ui/`, or `App.css`.
-   - In CSS/DOM: use `--sg-*` custom properties from `apps/web/src/design-system/tokens.css`.
-   - In Konva canvas (`BasementCanvas.tsx`, `FixtureShape.tsx`, `OpeningShape.tsx`): use `getCanvasTheme(theme)` from `apps/web/src/design-system/tokens.ts`.
-2. **Use typed primitives** from `apps/web/src/ui/` instead of ad-hoc `<button>` or wrapper styles:
-   - `Button` (`variant`: `"primary" | "secondary" | "ghost" | "danger"`, `size`: `"sm" | "md"`)
-   - `IconButton` (requires `aria-label`, supports `active` and `size`)
-   - `Badge` (`tone`: `"neutral" | "pass" | "warning" | "error" | "info"`)
-   - `PanelSection`, `Stack`, `Inline`, `Divider`, `FloatingBar`, `Select`, `Kbd`
-   - Icons from `apps/web/src/ui/icons.tsx`
-3. **Light & Dark Mode:** Every UI change must work in both `[data-theme="light"]` and `[data-theme="dark"]`. Never assume a light-only or dark-only background.
-4. **CAD Typography:** Always use `font-variant-numeric: tabular-nums` for coordinates, zoom levels, counts, and dimension readouts.
-5. **Preserve E2E & Accessibility Contracts:** Keep `data-tool`, `aria-label`, `aria-pressed`, `role="tab"`, `role="tabpanel"`, and `.autosave-pill` / `.readout` hooks intact.
+1. **No raw color literals** (`#hex`, `rgb(...)`, `rgba(...)`) in `apps/web/src/components/`, `apps/web/src/ui/`, `apps/web/src/styles/`, or `App.css`.
+   - DOM/CSS: use `--sg-*` tokens from `apps/web/src/design-system/tokens.css`.
+   - Konva canvas (`components/canvas/`): use `getCanvasTheme(theme)` from `apps/web/src/design-system/tokens.ts`.
+2. **No raw `<input>`, `<select>`, `<textarea>`, or `<button>` in `components/` or `App.tsx`:** use typed primitives from `apps/web/src/ui/`:
+   - Actions: `Button`, `IconButton`, `ListRowButton`, `ChipButton`, `SegmentedControl`
+   - Forms (`ui/fields.tsx`): `TextField`, `NumericField`, `ArchitecturalLengthField`, `SelectField`, `CheckboxField`, `FieldGroup`, `TextInput`
+   - Overlays (`ui/overlays.tsx`): `Dialog`, `Popover`, `ToastProvider`, `useToast`
+   - Layout & Nav: `Tabs`, `PanelSection`, `Stack`, `Inline`, `Divider`, `FloatingBar`, `Badge`, `Kbd`, `EmptyState`
+   - Icons: `apps/web/src/ui/icons.tsx`
+3. **Extend via Registries (Avoid Monolith Edits):**
+   - Entity Inspectors: add module under `components/inspector/` and register in `INSPECTOR_REGISTRY` (`components/inspector/inspectorRegistry.ts`).
+   - Sidebar Tabs (`M3`/`M4` panels): register in `SIDEBAR_PANEL_REGISTRY` (`components/sidebar/panelRegistry.tsx`).
+   - Canvas Layers: add/edit individual layers in `components/canvas/layers/`.
+   - Styles: place feature styles in `apps/web/src/styles/` imported by `App.css`.
+4. **Light/Dark & CAD Typography:** Test both `[data-theme="light"]` and `[data-theme="dark"]`; use `tabular-nums` for coordinates, dimensions, counts, and zoom readouts.
+5. **Preserve E2E & A11Y Contracts:** Keep `data-tool`, `data-sg-component`, `aria-label`, `aria-pressed`, `role="tab"`, `role="tabpanel"`, `#room-use`, `#room-ceiling`, `.autosave-pill`, and `.readout` intact.
 
 ## Verification
-- Run `pnpm --filter @subgrade/web lint:tokens` to verify zero raw color literals outside `design-system/tokens.*`.
-- Inspect `?view=design-system` in both Light and Dark modes when adding new primitives.
+- Run `pnpm --filter @subgrade/web check:ui` (typecheck + `lint:tokens` + `lint:ui` + Vitest).
+- Run `pnpm --filter @subgrade/web test:e2e -- e2e/ux-design-system.spec.ts` or inspect `?view=design-system`.

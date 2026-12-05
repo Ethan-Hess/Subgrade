@@ -134,3 +134,43 @@ export function Select({ className, children, ...rest }: SelectHTMLAttributes<HT
 export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="sg-kbd">{children}</kbd>;
 }
+
+export interface ListRowButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  active?: boolean;
+}
+
+export function ListRowButton({
+  active = false,
+  type = "button",
+  className,
+  children,
+  ...rest
+}: ListRowButtonProps) {
+  const classes = ["sg-list-row-btn", active ? "is-active" : "", className]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <button type={type} className={classes} {...rest}>
+      {children}
+    </button>
+  );
+}
+
+export interface ChipButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  active?: boolean;
+}
+
+export function ChipButton({
+  active = false,
+  type = "button",
+  className,
+  children,
+  ...rest
+}: ChipButtonProps) {
+  const classes = ["sg-chip", active ? "is-active" : "", className].filter(Boolean).join(" ");
+  return (
+    <button type={type} className={classes} aria-pressed={active || undefined} {...rest}>
+      {children}
+    </button>
+  );
+}

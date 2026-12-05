@@ -1,0 +1,159 @@
+/* Collapsible Tool Palette (184px Expanded <-> 44px Compact Rail) */
+.cad-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sg-space-1);
+  padding: 6px;
+  background: var(--sg-bg-surface);
+  border-right: 1px solid var(--sg-border-subtle);
+  overflow-y: auto;
+  width: 184px;
+}
+
+.cad-toolbar.is-collapsed {
+  width: 44px;
+  align-items: center;
+  padding: 6px 4px;
+}
+
+.palette-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px 4px;
+  width: 100%;
+}
+
+.cad-toolbar.is-collapsed .palette-header {
+  justify-content: center;
+}
+
+.palette-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--sg-text-primary);
+}
+
+.palette-collapse-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sg-text-muted);
+  border-radius: var(--sg-radius-xs);
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.palette-collapse-btn:hover {
+  background: var(--sg-bg-surface-hover);
+  color: var(--sg-text-primary);
+}
+
+.tool-rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+
+.cad-toolbar.is-collapsed .tool-rail-group {
+  align-items: center;
+}
+
+.tool-rail-heading {
+  font-size: 9.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--sg-text-muted);
+  margin: 4px 4px 2px;
+}
+
+.cad-toolbar.is-collapsed .tool-rail-heading {
+  margin: 3px 0 1px;
+  text-align: center;
+}
+
+.palette-tool-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: var(--sg-radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sg-text-secondary);
+  font-family: var(--sg-font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background var(--sg-transition-fast),
+    border-color var(--sg-transition-fast),
+    color var(--sg-transition-fast);
+}
+
+.cad-toolbar.is-collapsed .palette-tool-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
+}
+
+.palette-tool-btn:hover:not(:disabled) {
+  background: var(--sg-bg-surface-hover);
+  color: var(--sg-text-primary);
+}
+
+.palette-tool-btn.is-active {
+  background: var(--sg-accent-subtle);
+  border-color: var(--sg-accent-border);
+  color: var(--sg-accent-text);
+  font-weight: 600;
+}
+
+.palette-tool-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.palette-tool-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.palette-tool-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tool-rail-footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sg-space-1);
+  width: 100%;
+}
+
+.cad-toolbar.is-collapsed .tool-rail-footer {
+  align-items: center;
+}
+
+.tool-btn-danger:hover:not(:disabled) {
+  background: var(--sg-status-error-bg);
+  color: var(--sg-status-error-text);
+  border-color: var(--sg-status-error-border);
+}

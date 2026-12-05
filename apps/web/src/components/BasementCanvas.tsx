@@ -1,63 +1,47 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Circle, Group, Layer, Line, Rect, Stage, Text } from "react-konva";
+import { Stage } from "react-konva";
 import type Konva from "konva";
 import {
   constrainSegmentAngle,
-  eighthsToInches,
-  formatArchitectural,
-  inchesToEighths,
   isZeroLengthSegment,
   pointInPolygon,
-  polygonCentroid,
-  projectOpeningOnWall,
-  projectPointOntoSegment,
   segmentLengthEighths,
   snapPointToGrid,
   snapPointWithAnchorsAndFaces,
   type BasementProject,
-  type BathFixture,
   type ConstructionPhase,
   type EighthInches,
-  type FoundationWall,
-  type FramedWall,
   type Point2D,
-  type RoomUse,
   type SnapKind,
-  type WallOpening,
 } from "@subgrade/geometry";
 import type { RuleFinding } from "@subgrade/rule-engine";
-import {
-  computeFocusViewport,
-  resolveOpeningCenterPx,
-  type FocusRequest,
-} from "./canvas/focusViewport.js";
-export type { FocusRequest };
-import {
-  getBathFixturePreset,
-  getOpeningPreset,
-  type OpeningPreset,
-} from "../presets/cadPresets.js";
-import type {
-  CadTool,
-  EditorAction,
-  SelectedEntityRef,
-} from "../state/editorReducer.js";
-import { parseArchitecturalLength } from "../utils/architecturalInput.js";
 import { getCanvasTheme, type ThemeMode } from "../design-system/tokens.js";
-import { FixtureShape } from "./canvas/FixtureShape.js";
-import { OpeningShape } from "./canvas/OpeningShape.js";
+import { getBathFixturePreset, getOpeningPreset } from "../presets/cadPresets.js";
+import type { CadTool, EditorAction, SelectedEntityRef } from "../state/editorReducer.js";
+import { TextInput } from "../ui/index.js";
+import { parseArchitecturalLength } from "../utils/architecturalInput.js";
 import {
-  isClosedPolyline,
-  PX_PER_INCH,
-  resolveWallOffset,
-  toEighths,
-  toPx,
-} from "./canvas/canvasUnits.js";
+  createEntityId,
+  findNearestFoundationBuckTarget,
+  findOpeningHostTarget,
+  getFixtureCenterEighths,
+  isInputElement,
+  isTwoPointTool,
+} from "./canvas/canvasGeometry.js";
+import {
+  DEFAULT_CANVAS_VISIBILITY,
+  type CanvasVisibility,
+} from "./canvas/canvasVisibility.js";
+import { toPx } from "./canvas/canvasUnits.js";
+import type { FocusRequest } from "./canvas/focusViewport.js";
+import { useCanvasViewport, type ZoomCommand } from "./canvas/hooks/useCanvasViewport.js";
+import { ComplianceOverlayLayer } from "./canvas/layers/ComplianceOverlayLayer.js";
+import { DraftingHudLayer } from "./canvas/layers/DraftingHudLayer.js";
+import { ExistingConditionsLayer } from "./canvas/layers/ExistingConditionsLayer.js";
+import { GridLayer } from "./canvas/layers/GridLayer.js";
+import { ProposedFramingLayer } from "./canvas/layers/ProposedFramingLayer.js";
 
-export interface ZoomCommand {
-  kind: "in" | "out" | "reset" | "fit";
-  nonce: number;
-}
+export type { FocusRequest, ZoomCommand };
 
 interface BasementCanvasProps {
   project: BasementProject;
@@ -69,6 +53,7 @@ interface BasementCanvasProps {
   anchorSnapEnabled: boolean;
   openingPresetId: string;
   fixturePresetId: string;
+  visibility?: CanvasVisibility;
   highlightedEntityIds?: readonly string[];
   findings?: readonly RuleFinding[];
   hoveredFinding?: RuleFinding | null;
@@ -81,124 +66,6 @@ interface BasementCanvasProps {
   onDraftingChange?: (isDrafting: boolean) => void;
 }
 
-function getFixtureCenterEighths(
-  position: Point2D,
-  widthIn: number,
-  depthIn: number,
-  rotationDeg: BathFixture["rotationDeg"],
-): Point2D {
-  const hw = Math.round(inchesToEighths(widthIn) / 2);
-  const hd = Math.round(inchesToEighths(depthIn) / 2);
-  switch (rotationDeg) {
-    case 0:
-      return { x: position.x + hw, y: position.y + hd };
-    case 90:
-      return { x: position.x - hd, y: position.y + hw };
-    case 180:
-      return { x: position.x - hw, y: position.y - hd };
-    case 270:
-      return { x: position.x + hd, y: position.y - hw };
-  }
-}
-
-function createEntityId(prefix: string): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
-  }
-  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-}
-
-function isTwoPointTool(tool: CadTool): boolean {
-  return (
-    tool === "framed_wall" ||
-    tool === "beam" ||
-    tool === "soffit" ||
-    tool === "measure"
-  );
-}
-
-function isInputElement(target: EventTarget | null): boolean {
-  if (!target || !(target instanceof HTMLElement)) {
-    return false;
-  }
-  if (target.isContentEditable) {
-    return true;
-  }
-  const tag = target.tagName.toUpperCase();
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
-}
-
-function resolveWindowBuckPosition(
-  buckWallId: string,
-  offsetAlongWallIn: number,
-  foundationWalls: readonly FoundationWall[],
-): { x: number; y: number; angleDeg: number } | null {
-  const resolved = resolveWallOffset(
-    buckWallId,
-    inchesToEighths(offsetAlongWallIn),
-    foundationWalls,
-  );
-  return resolved
-    ? { x: resolved.xPx, y: resolved.yPx, angleDeg: resolved.angleDeg }
-    : null;
-}
-
-function findOpeningHostTarget(
-  cursor: Point2D,
-  preset: OpeningPreset,
-  framedWalls: readonly FramedWall[],
-  foundationWalls: readonly FoundationWall[],
-): { wallId: string; offsetAlongWallEighths: EighthInches } | null {
-  let bestWallId: string | null = null;
-  let bestOffsetEighths = 0;
-  let bestDist = Infinity;
-
-  for (const wall of framedWalls) {
-    const proj = projectPointOntoSegment(cursor, wall.startPoint, wall.endPoint);
-    if (proj.distanceEighths < bestDist) {
-      bestDist = proj.distanceEighths;
-      bestWallId = wall.id;
-      bestOffsetEighths = projectOpeningOnWall(
-        wall.startPoint,
-        wall.endPoint,
-        cursor,
-        preset.widthIn,
-      );
-    }
-  }
-
-  if (preset.kind === "egress_window") {
-    for (const fw of foundationWalls) {
-      if (fw.path.length < 2) continue;
-      let baseOffset = 0;
-      const segCount = fw.path.length - 1;
-      for (let i = 0; i < segCount; i += 1) {
-        const a = fw.path[i]!;
-        const b = fw.path[i + 1]!;
-        const segLen = segmentLengthEighths(a, b);
-        const proj = projectPointOntoSegment(cursor, a, b);
-        if (proj.distanceEighths < bestDist) {
-          bestDist = proj.distanceEighths;
-          bestWallId = fw.id;
-          bestOffsetEighths =
-            baseOffset + projectOpeningOnWall(a, b, cursor, preset.widthIn);
-        }
-        baseOffset += segLen;
-      }
-    }
-  }
-
-  const maxDist = preset.kind === "egress_window" ? 36 : 24;
-  if (!bestWallId || bestDist > maxDist) {
-    return null;
-  }
-
-  return {
-    wallId: bestWallId,
-    offsetAlongWallEighths: bestOffsetEighths,
-  };
-}
-
 export function BasementCanvas({
   project,
   theme = "light",
@@ -209,6 +76,7 @@ export function BasementCanvas({
   anchorSnapEnabled,
   openingPresetId,
   fixturePresetId,
+  visibility = DEFAULT_CANVAS_VISIBILITY,
   highlightedEntityIds = [],
   findings = [],
   hoveredFinding = null,
@@ -221,17 +89,28 @@ export function BasementCanvas({
   onDraftingChange,
 }: BasementCanvasProps) {
   const canvasTheme = getCanvasTheme(theme);
-  const containerRef = useRef<HTMLDivElement>(null);
   const numericInputRef = useRef<HTMLInputElement>(null);
   const lastRawWorldRef = useRef<Point2D | null>(null);
 
-  const [size, setSize] = useState({ width: 900, height: 640 });
-  const [stagePos, setStagePos] = useState({ x: 70, y: 70 });
-  const [scale, setScale] = useState(1);
-  const [isSpaceDown, setIsSpaceDown] = useState(false);
-  const [isMiddlePanning, setIsMiddlePanning] = useState(false);
+  const {
+    containerRef,
+    size,
+    stagePos,
+    setStagePos,
+    scale,
+    isSpaceDown,
+    isMiddlePanning,
+    setIsMiddlePanning,
+    shiftHeld,
+    getRawWorldPoint,
+    handleWheel,
+  } = useCanvasViewport({
+    project,
+    focusRequest,
+    zoomCommand,
+    onZoomChange,
+  });
 
-  // Active drafting states
   const [draftStart, setDraftStart] = useState<Point2D | null>(null);
   const [foundationDraft, setFoundationDraft] = useState<Point2D[]>([]);
   const [measuredSegment, setMeasuredSegment] = useState<{
@@ -242,44 +121,11 @@ export function BasementCanvas({
     point: Point2D;
     snapKind: SnapKind;
   }>({ point: { x: 0, y: 0 }, snapKind: "grid" });
-  const [shiftHeld, setShiftHeld] = useState(false);
 
-  // Floating numeric length HUD state
   const [numericOpen, setNumericOpen] = useState(false);
   const [numericValue, setNumericValue] = useState("");
   const [numericError, setNumericError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const observer = new ResizeObserver((entries) => {
-      const rect = entries[0]?.contentRect;
-      if (rect) {
-        setSize({
-          width: Math.max(300, Math.floor(rect.width)),
-          height: Math.max(300, Math.floor(rect.height)),
-        });
-      }
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  const lastHandledFocusNonceRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (!focusRequest || lastHandledFocusNonceRef.current === focusRequest.nonce) {
-      return;
-    }
-    lastHandledFocusNonceRef.current = focusRequest.nonce;
-    const viewport = computeFocusViewport(project, focusRequest, size);
-    if (!viewport) return;
-    setScale(viewport.scale);
-    onZoomChange(viewport.scale);
-    setStagePos({ x: viewport.x, y: viewport.y });
-  }, [focusRequest, onZoomChange, project, size]);
-
-  // Cancel active drafts when tool changes or Escape signal fires
   useEffect(() => {
     setDraftStart(null);
     setFoundationDraft([]);
@@ -290,51 +136,6 @@ export function BasementCanvas({
       setMeasuredSegment(null);
     }
   }, [activeTool, cancelDraftSignal]);
-
-  // Track Shift & Space keys for angle locking and temporary pan
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Shift") {
-        setShiftHeld(true);
-      }
-      if (e.code === "Space" && !isInputElement(e.target)) {
-        e.preventDefault();
-        setIsSpaceDown(true);
-      }
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === "Shift") {
-        setShiftHeld(false);
-      }
-      if (e.code === "Space") {
-        setIsSpaceDown(false);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isMiddlePanning) return;
-    const handleWindowMouseUp = (e: MouseEvent) => {
-      if (e.button === 1) {
-        setIsMiddlePanning(false);
-      }
-    };
-    const handleWindowBlur = () => {
-      setIsMiddlePanning(false);
-    };
-    window.addEventListener("mouseup", handleWindowMouseUp);
-    window.addEventListener("blur", handleWindowBlur);
-    return () => {
-      window.removeEventListener("mouseup", handleWindowMouseUp);
-      window.removeEventListener("blur", handleWindowBlur);
-    };
-  }, [isMiddlePanning]);
 
   const currentAnchor: Point2D | null = useMemo(() => {
     if (isTwoPointTool(activeTool)) {
@@ -348,7 +149,6 @@ export function BasementCanvas({
 
   const resolveSnap = useCallback(
     (rawWorldEighths: Point2D, applyShiftLock: boolean, anchor: Point2D | null) => {
-      // Snap back to start vertex when closing a foundation loop
       if (activeTool === "foundation" && foundationDraft.length >= 3) {
         const first = foundationDraft[0]!;
         if (segmentLengthEighths(rawWorldEighths, first) <= 10) {
@@ -388,7 +188,6 @@ export function BasementCanvas({
     ],
   );
 
-  // Recompute snap preview when Shift is toggled while cursor is stationary
   useEffect(() => {
     const raw = lastRawWorldRef.current;
     if (!raw) return;
@@ -405,9 +204,7 @@ export function BasementCanvas({
 
   const commitTwoPointSegment = useCallback(
     (start: Point2D, end: Point2D) => {
-      if (isZeroLengthSegment(start, end)) {
-        return;
-      }
+      if (isZeroLengthSegment(start, end)) return;
 
       if (activeTool === "framed_wall") {
         dispatch({
@@ -452,9 +249,7 @@ export function BasementCanvas({
 
   const commitFoundationDraft = useCallback(
     (points: readonly Point2D[]) => {
-      if (points.length < 2) {
-        return;
-      }
+      if (points.length < 2) return;
       dispatch({
         type: "ADD_FOUNDATION_WALL",
         wall: {
@@ -470,17 +265,11 @@ export function BasementCanvas({
     [dispatch, project.metadata.defaultCeilingHeightIn],
   );
 
-  // Open floating numeric length HUD when typing digits/'/" while an anchor is active
   useEffect(() => {
-    if (!currentAnchor) {
-      return;
-    }
+    if (!currentAnchor) return;
 
     const handleNumericTrigger = (e: KeyboardEvent) => {
-      if (numericOpen || isInputElement(e.target)) {
-        return;
-      }
-      if (e.ctrlKey || e.metaKey || e.altKey) {
+      if (numericOpen || isInputElement(e.target) || e.ctrlKey || e.metaKey || e.altKey) {
         return;
       }
       if (/^[0-9'".\/]$/.test(e.key)) {
@@ -500,13 +289,7 @@ export function BasementCanvas({
 
     window.addEventListener("keydown", handleNumericTrigger);
     return () => window.removeEventListener("keydown", handleNumericTrigger);
-  }, [
-    activeTool,
-    commitFoundationDraft,
-    currentAnchor,
-    foundationDraft,
-    numericOpen,
-  ]);
+  }, [activeTool, commitFoundationDraft, currentAnchor, foundationDraft, numericOpen]);
 
   useEffect(() => {
     if (numericOpen) {
@@ -520,7 +303,7 @@ export function BasementCanvas({
 
     const lengthEighths = parseArchitecturalLength(numericValue);
     if (lengthEighths === null) {
-      setNumericError(`Invalid length (e.g. 12'6", 96")`);
+      setNumericError('Invalid length (e.g. 12\'6", 96")');
       return;
     }
 
@@ -547,83 +330,7 @@ export function BasementCanvas({
     setNumericError(null);
   };
 
-  // Layer 1: Dynamic viewport-bounded grid lines (1' minor, 4' major)
-  const gridLines = useMemo(() => {
-    const minXIn = Math.floor(eighthsToInches(toEighths(-stagePos.x / scale)) / 12) * 12 - 24;
-    const maxXIn =
-      Math.ceil(eighthsToInches(toEighths((size.width - stagePos.x) / scale)) / 12) * 12 +
-      24;
-    const minYIn = Math.floor(eighthsToInches(toEighths(-stagePos.y / scale)) / 12) * 12 - 24;
-    const maxYIn =
-      Math.ceil(eighthsToInches(toEighths((size.height - stagePos.y) / scale)) / 12) * 12 +
-      24;
-
-    const lines: Array<{ key: string; points: number[]; major: boolean }> = [];
-    for (let x = minXIn; x <= maxXIn; x += 12) {
-      lines.push({
-        key: `gx-${x}`,
-        points: [x * PX_PER_INCH, minYIn * PX_PER_INCH, x * PX_PER_INCH, maxYIn * PX_PER_INCH],
-        major: ((x % 48) + 48) % 48 === 0,
-      });
-    }
-    for (let y = minYIn; y <= maxYIn; y += 12) {
-      lines.push({
-        key: `gy-${y}`,
-        points: [minXIn * PX_PER_INCH, y * PX_PER_INCH, maxXIn * PX_PER_INCH, y * PX_PER_INCH],
-        major: ((y % 48) + 48) % 48 === 0,
-      });
-    }
-    return lines;
-  }, [scale, size.height, size.width, stagePos.x, stagePos.y]);
-
   const highlightSet = useMemo(() => new Set(highlightedEntityIds), [highlightedEntityIds]);
-
-  const getRawWorldPoint = (stage: Konva.Stage): Point2D | null => {
-    const pointer = stage.getPointerPosition();
-    if (!pointer) return null;
-    const worldX = (pointer.x - stagePos.x) / scale;
-    const worldY = (pointer.y - stagePos.y) / scale;
-    return { x: toEighths(worldX), y: toEighths(worldY) };
-  };
-
-  const handleWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
-    e.evt.preventDefault();
-    const stage = e.target.getStage();
-    if (!stage) return;
-
-    const isZoomGesture = e.evt.ctrlKey || e.evt.metaKey || e.evt.shiftKey;
-    if (!isZoomGesture) {
-      // Industry-standard 2-finger trackpad scroll pans up/down/left/right
-      setStagePos((prev) => ({
-        x: prev.x - e.evt.deltaX,
-        y: prev.y - e.evt.deltaY,
-      }));
-      return;
-    }
-
-    const pointer = stage.getPointerPosition();
-    if (!pointer) return;
-
-    // On macOS, Shift+Scroll often converts vertical deltaY into horizontal deltaX
-    const rawDelta =
-      Math.abs(e.evt.deltaY) >= Math.abs(e.evt.deltaX) ? e.evt.deltaY : e.evt.deltaX;
-    const sensitivity = e.evt.ctrlKey ? 0.012 : 0.003;
-    const oldScale = scale;
-    const nextScale = oldScale * Math.exp(-rawDelta * sensitivity);
-    const clampedScale = Math.min(6, Math.max(0.15, nextScale));
-
-    const mousePointTo = {
-      x: (pointer.x - stagePos.x) / oldScale,
-      y: (pointer.y - stagePos.y) / oldScale,
-    };
-
-    setScale(clampedScale);
-    onZoomChange(clampedScale);
-    setStagePos({
-      x: pointer.x - mousePointTo.x * clampedScale,
-      y: pointer.y - mousePointTo.y * clampedScale,
-    });
-  };
 
   const handleMouseMove = (e: Konva.KonvaEventObject<MouseEvent>) => {
     const stage = e.target.getStage();
@@ -656,15 +363,12 @@ export function BasementCanvas({
     }
 
     if (e.evt.button !== 0) return;
-
     const stage = e.target.getStage();
     if (!stage) return;
     const raw = getRawWorldPoint(stage);
     if (!raw) return;
 
-    if (activeTool === "pan" || isSpaceDown) {
-      return;
-    }
+    if (activeTool === "pan" || isSpaceDown) return;
 
     if (activeTool === "select") {
       if (e.target === stage) {
@@ -673,14 +377,11 @@ export function BasementCanvas({
       return;
     }
 
-    const snapped = resolveSnap(raw, e.evt.shiftKey || shiftHeld, currentAnchor);
-    const pt = snapped.point;
+    const pt = resolveSnap(raw, e.evt.shiftKey || shiftHeld, currentAnchor).point;
 
     if (isTwoPointTool(activeTool)) {
       if (!draftStart) {
-        if (activeTool === "measure") {
-          setMeasuredSegment(null);
-        }
+        if (activeTool === "measure") setMeasuredSegment(null);
         setDraftStart(pt);
       } else if (!isZeroLengthSegment(draftStart, pt)) {
         commitTwoPointSegment(draftStart, pt);
@@ -692,19 +393,13 @@ export function BasementCanvas({
     }
 
     if (activeTool === "foundation") {
-      if (foundationDraft.length >= 3) {
-        const first = foundationDraft[0]!;
-        if (segmentLengthEighths(pt, first) <= 10) {
-          commitFoundationDraft(foundationDraft);
-          return;
-        }
+      if (foundationDraft.length >= 3 && segmentLengthEighths(pt, foundationDraft[0]!) <= 10) {
+        commitFoundationDraft(foundationDraft);
+        return;
       }
       setFoundationDraft((prev) => {
         const last = prev[prev.length - 1];
-        if (last && last.x === pt.x && last.y === pt.y) {
-          return prev;
-        }
-        return [...prev, pt];
+        return last && last.x === pt.x && last.y === pt.y ? prev : [...prev, pt];
       });
       return;
     }
@@ -712,12 +407,7 @@ export function BasementCanvas({
     if (activeTool === "post") {
       dispatch({
         type: "ADD_POST",
-        post: {
-          id: createEntityId("p"),
-          position: pt,
-          type: "steel_telepost",
-          diameterIn: 4,
-        },
+        post: { id: createEntityId("p"), position: pt, type: "steel_telepost", diameterIn: 4 },
       });
       return;
     }
@@ -738,45 +428,23 @@ export function BasementCanvas({
     if (activeTool === "plumbing_stub") {
       dispatch({
         type: "ADD_PLUMBING_STUB",
-        stub: {
-          id: createEntityId("ps"),
-          type: "toilet_rough",
-          position: pt,
-        },
+        stub: { id: createEntityId("ps"), type: "toilet_rough", position: pt },
       });
       return;
     }
 
     if (activeTool === "window_buck") {
-      let bestWallId: string | null = null;
-      let bestOffsetIn = 0;
-      let bestDist = Infinity;
-
-      for (const fw of project.existingConditions.foundationWalls) {
-        if (fw.path.length < 2) continue;
-        let accumIn = 0;
-        const segCount = fw.path.length - 1;
-        for (let i = 0; i < segCount; i += 1) {
-          const a = fw.path[i]!;
-          const b = fw.path[i + 1]!;
-          const segLen = segmentLengthEighths(a, b);
-          const proj = projectPointOntoSegment(pt, a, b);
-          if (proj.distanceEighths < bestDist) {
-            bestDist = proj.distanceEighths;
-            bestWallId = fw.id;
-            bestOffsetIn = Math.round(accumIn + eighthsToInches(proj.t * segLen));
-          }
-          accumIn += eighthsToInches(segLen);
-        }
-      }
-
-      if (bestWallId && bestDist <= 64) {
+      const target = findNearestFoundationBuckTarget(
+        pt,
+        project.existingConditions.foundationWalls,
+      );
+      if (target) {
         dispatch({
           type: "ADD_WINDOW_BUCK",
           windowBuck: {
             id: createEntityId("wb"),
-            wallId: bestWallId,
-            offsetAlongWallIn: Math.max(0, bestOffsetIn - 18),
+            wallId: target.wallId,
+            offsetAlongWallIn: Math.max(0, target.offsetIn - 18),
             widthIn: 36,
             heightIn: 36,
             sillHeightAboveSlabIn: 42,
@@ -807,9 +475,7 @@ export function BasementCanvas({
             offsetAlongWallEighths: target.offsetAlongWallEighths,
             widthIn: preset.widthIn,
             heightIn: preset.heightIn,
-            ...(preset.sillHeightIn !== undefined
-              ? { sillHeightIn: preset.sillHeightIn }
-              : {}),
+            ...(preset.sillHeightIn !== undefined ? { sillHeightIn: preset.sillHeightIn } : {}),
             ...(preset.hingeSide !== undefined ? { hingeSide: preset.hingeSide } : {}),
             ...(preset.swingDirection !== undefined
               ? { swingDirection: preset.swingDirection }
@@ -842,46 +508,25 @@ export function BasementCanvas({
     }
   };
 
-  const handleStageMouseUp = () => {
-    if (isMiddlePanning) {
-      setIsMiddlePanning(false);
-    }
-  };
-
-  const handleStageDblClick = () => {
-    if (activeTool === "foundation" && foundationDraft.length >= 2) {
-      commitFoundationDraft(foundationDraft);
-    }
-  };
-
   const handleSelectOpening = useCallback(
-    (openingId: string) => {
-      dispatch({
-        type: "SELECT_ENTITY",
-        entity: { kind: "opening", id: openingId },
-      });
-    },
+    (openingId: string) =>
+      dispatch({ type: "SELECT_ENTITY", entity: { kind: "opening", id: openingId } }),
     [dispatch],
   );
 
   const handleMoveOpeningOffset = useCallback(
-    (openingId: string, nextOffsetEighths: EighthInches) => {
+    (openingId: string, nextOffsetEighths: EighthInches) =>
       dispatch({
         type: "UPDATE_OPENING",
         id: openingId,
         patch: { offsetAlongWallEighths: nextOffsetEighths },
-      });
-    },
+      }),
     [dispatch],
   );
 
   const handleSelectFixture = useCallback(
-    (fixtureId: string) => {
-      dispatch({
-        type: "SELECT_ENTITY",
-        entity: { kind: "bath_fixture", id: fixtureId },
-      });
-    },
+    (fixtureId: string) =>
+      dispatch({ type: "SELECT_ENTITY", entity: { kind: "bath_fixture", id: fixtureId } }),
     [dispatch],
   );
 
@@ -903,10 +548,7 @@ export function BasementCanvas({
       dispatch({
         type: "UPDATE_BATH_FIXTURE",
         id: fixtureId,
-        patch: {
-          position: snapped.point,
-          roomId: hostRoom?.id ?? "",
-        },
+        patch: { position: snapped.point, roomId: hostRoom?.id ?? "" },
       });
     },
     [dispatch, project.proposedLayers.bathFixtures, project.proposedLayers.rooms, resolveSnap],
@@ -915,32 +557,16 @@ export function BasementCanvas({
   const isSelectMode = activeTool === "select";
   const stageDraggable = activeTool === "pan" || isSpaceDown || isMiddlePanning;
 
-  const selectedFramedWall =
-    selectedEntity?.kind === "framed_wall"
-      ? project.proposedLayers.framedWalls.find((w) => w.id === selectedEntity.id)
-      : undefined;
-
-  const selectedFoundationWall =
-    selectedEntity?.kind === "foundation_wall"
-      ? project.existingConditions.foundationWalls.find((w) => w.id === selectedEntity.id)
-      : undefined;
-
-  const panel = project.existingConditions.utilities.mainElectricalPanel;
-
   const activeGhostSegment = useMemo(() => {
     if (draftStart && isTwoPointTool(activeTool)) {
       return { start: draftStart, end: cursorSnap.point };
     }
     if (activeTool === "foundation" && foundationDraft.length > 0) {
-      return {
-        start: foundationDraft[foundationDraft.length - 1]!,
-        end: cursorSnap.point,
-      };
+      return { start: foundationDraft[foundationDraft.length - 1]!, end: cursorSnap.point };
     }
     return measuredSegment;
   }, [activeTool, cursorSnap.point, draftStart, foundationDraft, measuredSegment]);
 
-  // Screen position for floating numeric HUD
   const numericHudStyle = useMemo(() => {
     const anchor = currentAnchor;
     if (!anchor) return undefined;
@@ -954,74 +580,6 @@ export function BasementCanvas({
   useEffect(() => {
     onDraftingChange?.(Boolean(draftStart) || foundationDraft.length > 0);
   }, [draftStart, foundationDraft.length, onDraftingChange]);
-
-  useEffect(() => {
-    if (!zoomCommand) return;
-    const center = { x: size.width / 2, y: size.height / 2 };
-
-    if (zoomCommand.kind === "fit") {
-      const pts: Point2D[] = [];
-      for (const fw of project.existingConditions.foundationWalls) {
-        pts.push(...fw.path);
-      }
-      for (const wall of project.proposedLayers.framedWalls) {
-        pts.push(wall.startPoint, wall.endPoint);
-      }
-      if (pts.length === 0) {
-        setScale(1);
-        onZoomChange(1);
-        setStagePos({ x: 70, y: 70 });
-        return;
-      }
-      let minX = Infinity;
-      let minY = Infinity;
-      let maxX = -Infinity;
-      let maxY = -Infinity;
-      for (const pt of pts) {
-        const px = toPx(pt.x);
-        const py = toPx(pt.y);
-        if (px < minX) minX = px;
-        if (py < minY) minY = py;
-        if (px > maxX) maxX = px;
-        if (py > maxY) maxY = py;
-      }
-      const boxW = Math.max(80, maxX - minX);
-      const boxH = Math.max(80, maxY - minY);
-      const padding = 80;
-      const fitScale = Math.min(
-        2.5,
-        Math.max(0.2, Math.min((size.width - padding) / boxW, (size.height - padding) / boxH)),
-      );
-      const midX = (minX + maxX) / 2;
-      const midY = (minY + maxY) / 2;
-      setScale(fitScale);
-      onZoomChange(fitScale);
-      setStagePos({
-        x: size.width / 2 - midX * fitScale,
-        y: size.height / 2 - midY * fitScale,
-      });
-      return;
-    }
-
-    const nextScale =
-      zoomCommand.kind === "reset"
-        ? 1
-        : zoomCommand.kind === "in"
-          ? Math.min(6, scale * 1.25)
-          : Math.max(0.15, scale / 1.25);
-
-    const worldCenter = {
-      x: (center.x - stagePos.x) / scale,
-      y: (center.y - stagePos.y) / scale,
-    };
-    setScale(nextScale);
-    onZoomChange(nextScale);
-    setStagePos({
-      x: center.x - worldCenter.x * nextScale,
-      y: center.y - worldCenter.y * nextScale,
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zoomCommand?.nonce]);
 
   return (
     <div
@@ -1059,914 +617,74 @@ export function BasementCanvas({
         onWheel={handleWheel}
         onMouseMove={handleMouseMove}
         onMouseDown={handleStageMouseDown}
-        onMouseUp={handleStageMouseUp}
-        onDblClick={handleStageDblClick}
+        onMouseUp={() => {
+          if (isMiddlePanning) setIsMiddlePanning(false);
+        }}
+        onDblClick={() => {
+          if (activeTool === "foundation" && foundationDraft.length >= 2) {
+            commitFoundationDraft(foundationDraft);
+          }
+        }}
       >
-        {/* Layer 1: Dynamic Drafting Grid (non-interactive for 60 fps) */}
-        <Layer listening={false}>
-          {gridLines.map((line) => (
-            <Line
-              key={line.key}
-              points={line.points}
-              stroke={line.major ? canvasTheme.gridMajor : canvasTheme.gridMinor}
-              strokeWidth={line.major ? 1 : 0.5}
-              perfectDrawEnabled={false}
-            />
-          ))}
-        </Layer>
+        <GridLayer
+          width={size.width}
+          height={size.height}
+          stageX={stagePos.x}
+          stageY={stagePos.y}
+          scale={scale}
+          canvasTheme={canvasTheme}
+        />
 
-        {/* Layer 2: Existing Conditions */}
-        <Layer>
-          {project.existingConditions.foundationWalls.map((fw) => {
-            const isSelected =
-              selectedEntity?.kind === "foundation_wall" && selectedEntity.id === fw.id;
-            const isClosed = isClosedPolyline(fw.path);
-            return (
-              <Line
-                key={fw.id}
-                points={fw.path.flatMap((pt) => [toPx(pt.x), toPx(pt.y)])}
-                closed={isClosed}
-                stroke={isSelected ? canvasTheme.selection : canvasTheme.foundationStroke}
-                strokeWidth={fw.thicknessIn * PX_PER_INCH}
-                fill={isClosed ? canvasTheme.foundationFill : undefined}
-                onClick={(e) => {
-                  if (!isSelectMode) return;
-                  e.cancelBubble = true;
-                  dispatch({
-                    type: "SELECT_ENTITY",
-                    entity: { kind: "foundation_wall", id: fw.id },
-                  });
-                }}
-              />
-            );
-          })}
+        <ExistingConditionsLayer
+          project={project}
+          canvasTheme={canvasTheme}
+          selectedEntity={selectedEntity}
+          isSelectMode={isSelectMode}
+          visible={visibility.existingConditions}
+          resolveSnap={resolveSnap}
+          dispatch={dispatch}
+        />
 
-          {project.existingConditions.hvacSoffits.map((soffit) => {
-            const isSelected =
-              selectedEntity?.kind === "soffit" && selectedEntity.id === soffit.id;
-            return (
-              <Line
-                key={soffit.id}
-                points={soffit.path.flatMap((pt) => [toPx(pt.x), toPx(pt.y)])}
-                stroke={isSelected ? canvasTheme.selectionSoft : canvasTheme.soffitStroke}
-                strokeWidth={soffit.widthIn * PX_PER_INCH}
-                dash={[8, 6]}
-                onClick={(e) => {
-                  if (!isSelectMode) return;
-                  e.cancelBubble = true;
-                  dispatch({
-                    type: "SELECT_ENTITY",
-                    entity: { kind: "soffit", id: soffit.id },
-                  });
-                }}
-              />
-            );
-          })}
+        <ProposedFramingLayer
+          project={project}
+          canvasTheme={canvasTheme}
+          selectedEntity={selectedEntity}
+          activePhaseFilter={activePhaseFilter}
+          isSelectMode={isSelectMode}
+          visible={visibility.proposedFraming}
+          showRooms={visibility.roomFills}
+          resolveSnap={resolveSnap}
+          onSelectOpening={handleSelectOpening}
+          onMoveOpeningOffset={handleMoveOpeningOffset}
+          onSelectFixture={handleSelectFixture}
+          onMoveFixtureEnd={handleMoveFixtureEnd}
+          dispatch={dispatch}
+        />
 
-          {project.existingConditions.structuralBeams.map((beam) => {
-            const isSelected =
-              selectedEntity?.kind === "beam" && selectedEntity.id === beam.id;
-            return (
-              <Line
-                key={beam.id}
-                points={beam.path.flatMap((pt) => [toPx(pt.x), toPx(pt.y)])}
-                stroke={isSelected ? canvasTheme.selection : canvasTheme.beamStroke}
-                strokeWidth={beam.widthIn * PX_PER_INCH}
-                opacity={0.55}
-                onClick={(e) => {
-                  if (!isSelectMode) return;
-                  e.cancelBubble = true;
-                  dispatch({
-                    type: "SELECT_ENTITY",
-                    entity: { kind: "beam", id: beam.id },
-                  });
-                }}
-              />
-            );
-          })}
+        <ComplianceOverlayLayer
+          project={project}
+          canvasTheme={canvasTheme}
+          highlightSet={highlightSet}
+          findings={findings}
+          hoveredFinding={hoveredFinding}
+          visible={visibility.complianceZones}
+        />
 
-          {project.existingConditions.structuralPosts.map((post) => {
-            const isSelected =
-              selectedEntity?.kind === "post" && selectedEntity.id === post.id;
-            return (
-              <Circle
-                key={post.id}
-                x={toPx(post.position.x)}
-                y={toPx(post.position.y)}
-                radius={Math.max(4, (post.diameterIn / 2) * PX_PER_INCH * 2)}
-                fill={canvasTheme.postFill}
-                stroke={isSelected ? canvasTheme.selection : canvasTheme.postStroke}
-                strokeWidth={isSelected ? 2.5 : 1.5}
-                draggable={isSelectMode}
-                onClick={(e) => {
-                  if (!isSelectMode) return;
-                  e.cancelBubble = true;
-                  dispatch({
-                    type: "SELECT_ENTITY",
-                    entity: { kind: "post", id: post.id },
-                  });
-                }}
-                onDragEnd={(e) => {
-                  const snapped = resolveSnap(
-                    { x: toEighths(e.target.x()), y: toEighths(e.target.y()) },
-                    false,
-                    null,
-                  );
-                  e.target.position({
-                    x: toPx(snapped.point.x),
-                    y: toPx(snapped.point.y),
-                  });
-                  dispatch({
-                    type: "UPDATE_EXISTING_ENTITY",
-                    kind: "post",
-                    id: post.id,
-                    patch: { position: snapped.point },
-                  });
-                }}
-              />
-            );
-          })}
-
-          {project.existingConditions.utilities.plumbingStubOuts.map((stub) => {
-            const isSelected =
-              selectedEntity?.kind === "plumbing_stub" && selectedEntity.id === stub.id;
-            return (
-              <Circle
-                key={stub.id}
-                x={toPx(stub.position.x)}
-                y={toPx(stub.position.y)}
-                radius={6}
-                fill={canvasTheme.stubFill}
-                stroke={isSelected ? canvasTheme.selection : canvasTheme.stubStroke}
-                strokeWidth={isSelected ? 2.5 : 1.5}
-                draggable={isSelectMode}
-                onClick={(e) => {
-                  if (!isSelectMode) return;
-                  e.cancelBubble = true;
-                  dispatch({
-                    type: "SELECT_ENTITY",
-                    entity: { kind: "plumbing_stub", id: stub.id },
-                  });
-                }}
-                onDragEnd={(e) => {
-                  const snapped = resolveSnap(
-                    { x: toEighths(e.target.x()), y: toEighths(e.target.y()) },
-                    false,
-                    null,
-                  );
-                  e.target.position({
-                    x: toPx(snapped.point.x),
-                    y: toPx(snapped.point.y),
-                  });
-                  dispatch({
-                    type: "UPDATE_EXISTING_ENTITY",
-                    kind: "plumbing_stub",
-                    id: stub.id,
-                    patch: { position: snapped.point },
-                  });
-                }}
-              />
-            );
-          })}
-
-          {panel && (
-            <Rect
-              x={toPx(panel.position.x)}
-              y={toPx(panel.position.y)}
-              width={panel.widthIn * PX_PER_INCH}
-              height={10}
-              fill={canvasTheme.panelFill}
-              stroke={
-                selectedEntity?.kind === "electrical_panel" &&
-                selectedEntity.id === panel.id
-                  ? canvasTheme.selection
-                  : canvasTheme.panelStroke
-              }
-              strokeWidth={
-                selectedEntity?.kind === "electrical_panel" &&
-                selectedEntity.id === panel.id
-                  ? 2.5
-                  : 1
-              }
-              draggable={isSelectMode}
-              onClick={(e) => {
-                if (!isSelectMode) return;
-                e.cancelBubble = true;
-                dispatch({
-                  type: "SELECT_ENTITY",
-                  entity: { kind: "electrical_panel", id: panel.id },
-                });
-              }}
-              onDragEnd={(e) => {
-                const snapped = resolveSnap(
-                  { x: toEighths(e.target.x()), y: toEighths(e.target.y()) },
-                  false,
-                  null,
-                );
-                e.target.position({
-                  x: toPx(snapped.point.x),
-                  y: toPx(snapped.point.y),
-                });
-                dispatch({
-                  type: "UPDATE_EXISTING_ENTITY",
-                  kind: "electrical_panel",
-                  id: panel.id,
-                  patch: { position: snapped.point },
-                });
-              }}
-            />
-          )}
-
-          {project.existingConditions.windowBucks.map((buck) => {
-            const pos = resolveWindowBuckPosition(
-              buck.wallId,
-              buck.offsetAlongWallIn,
-              project.existingConditions.foundationWalls,
-            );
-            if (!pos) return null;
-            const isSelected =
-              selectedEntity?.kind === "window_buck" && selectedEntity.id === buck.id;
-            const widthPx = buck.widthIn * PX_PER_INCH;
-            return (
-              <Group
-                key={buck.id}
-                x={pos.x}
-                y={pos.y}
-                rotation={pos.angleDeg}
-                onClick={(e) => {
-                  if (!isSelectMode) return;
-                  e.cancelBubble = true;
-                  dispatch({
-                    type: "SELECT_ENTITY",
-                    entity: { kind: "window_buck", id: buck.id },
-                  });
-                }}
-              >
-                <Rect
-                  x={0}
-                  y={-5}
-                  width={widthPx}
-                  height={10}
-                  fill={canvasTheme.buckFill}
-                  stroke={isSelected ? canvasTheme.selection : canvasTheme.buckStroke}
-                  strokeWidth={isSelected ? 2 : 1}
-                />
-                {buck.isEgress && buck.windowWellProjectionIn && (
-                  <Rect
-                    x={0}
-                    y={-5 - buck.windowWellProjectionIn * PX_PER_INCH}
-                    width={widthPx}
-                    height={buck.windowWellProjectionIn * PX_PER_INCH}
-                    stroke={canvasTheme.openingSwingStroke}
-                    strokeWidth={1}
-                    dash={[4, 4]}
-                    fill={canvasTheme.openingSwingFill}
-                  />
-                )}
-              </Group>
-            );
-          })}
-
-          {/* Draggable vertex handles for selected FoundationWall */}
-          {isSelectMode &&
-            selectedFoundationWall &&
-            selectedFoundationWall.path.map((pt, idx) => (
-              <Circle
-                key={`${selectedFoundationWall.id}-v-${idx}`}
-                x={toPx(pt.x)}
-                y={toPx(pt.y)}
-                radius={6}
-                fill={canvasTheme.handleFill}
-                stroke={canvasTheme.handleStroke}
-                strokeWidth={2}
-                draggable
-                onDragEnd={(e) => {
-                  const snapped = resolveSnap(
-                    { x: toEighths(e.target.x()), y: toEighths(e.target.y()) },
-                    false,
-                    null,
-                  );
-                  e.target.position({
-                    x: toPx(snapped.point.x),
-                    y: toPx(snapped.point.y),
-                  });
-                  const nextPath = selectedFoundationWall.path.map((vertex, vIdx) =>
-                    vIdx === idx ? snapped.point : vertex,
-                  );
-                  dispatch({
-                    type: "UPDATE_FOUNDATION_WALL",
-                    id: selectedFoundationWall.id,
-                    patch: { path: nextPath },
-                  });
-                }}
-              />
-            ))}
-        </Layer>
-
-        {/* Layer 3: Proposed Layers (Rooms, FramedWalls, Openings, BathFixtures) */}
-        <Layer>
-          {project.proposedLayers.rooms.map((room) => {
-            if (!room.polygon || room.polygon.length < 3) {
-              return null;
-            }
-            const isSelected =
-              selectedEntity?.kind === "room" && selectedEntity.id === room.id;
-            const dimmed =
-              activePhaseFilter !== "All" && room.phase !== activePhaseFilter;
-            const centroid = polygonCentroid(room.polygon);
-            const clgFormatted = formatArchitectural(
-              inchesToEighths(room.finishedCeilingHeightIn),
-            );
-            const areaLabel =
-              room.areaSqFt !== undefined ? `${Math.round(room.areaSqFt)} sq ft` : "";
-
-            return (
-              <Group
-                key={room.id}
-                opacity={dimmed ? 0.35 : 1}
-                onClick={(e) => {
-                  if (!isSelectMode) return;
-                  e.cancelBubble = true;
-                  dispatch({
-                    type: "SELECT_ENTITY",
-                    entity: { kind: "room", id: room.id },
-                  });
-                }}
-              >
-                <Line
-                  points={room.polygon.flatMap((pt) => [toPx(pt.x), toPx(pt.y)])}
-                  closed
-                  fill={canvasTheme.roomFills[room.targetUse]}
-                  stroke={isSelected ? canvasTheme.selection : undefined}
-                  strokeWidth={isSelected ? 2 : 0}
-                />
-                <Text
-                  x={toPx(centroid.x) - 85}
-                  y={toPx(centroid.y) - 18}
-                  width={170}
-                  align="center"
-                  text={`${room.name}\n${areaLabel}${areaLabel ? " · " : ""}CLG ${clgFormatted}`}
-                  fontSize={12}
-                  lineHeight={1.3}
-                  fill={canvasTheme.roomLabelText}
-                  listening={false}
-                />
-              </Group>
-            );
-          })}
-
-          {project.proposedLayers.framedWalls.map((wall) => {
-            const isSelected =
-              selectedEntity?.kind === "framed_wall" && selectedEntity.id === wall.id;
-            const dimmed =
-              activePhaseFilter !== "All" && wall.phase !== activePhaseFilter;
-            const thicknessIn = wall.studSize === "2x6" ? 5.5 : 3.5;
-
-            return (
-              <Line
-                key={wall.id}
-                points={[
-                  toPx(wall.startPoint.x),
-                  toPx(wall.startPoint.y),
-                  toPx(wall.endPoint.x),
-                  toPx(wall.endPoint.y),
-                ]}
-                stroke={isSelected ? canvasTheme.selection : canvasTheme.proposedWallStroke}
-                strokeWidth={thicknessIn * PX_PER_INCH}
-                lineCap="square"
-                opacity={dimmed ? 0.35 : 1}
-                onClick={(e) => {
-                  if (!isSelectMode) return;
-                  e.cancelBubble = true;
-                  dispatch({
-                    type: "SELECT_ENTITY",
-                    entity: { kind: "framed_wall", id: wall.id },
-                  });
-                }}
-              />
-            );
-          })}
-
-          {/* Draggable endpoint handles for selected FramedWall */}
-          {isSelectMode && selectedFramedWall && (
-            <>
-              {(["start", "end"] as const).map((endpoint) => {
-                const pt =
-                  endpoint === "start"
-                    ? selectedFramedWall.startPoint
-                    : selectedFramedWall.endPoint;
-                return (
-                  <Circle
-                    key={`${selectedFramedWall.id}-${endpoint}`}
-                    x={toPx(pt.x)}
-                    y={toPx(pt.y)}
-                    radius={6}
-                    fill={canvasTheme.handleFill}
-                    stroke={canvasTheme.handleStroke}
-                    strokeWidth={2}
-                    draggable
-                    onDragEnd={(e) => {
-                      const snapped = resolveSnap(
-                        { x: toEighths(e.target.x()), y: toEighths(e.target.y()) },
-                        false,
-                        null,
-                      );
-                      e.target.position({
-                        x: toPx(snapped.point.x),
-                        y: toPx(snapped.point.y),
-                      });
-                      dispatch({
-                        type: "MOVE_FRAMED_WALL_ENDPOINT",
-                        id: selectedFramedWall.id,
-                        endpoint,
-                        point: snapped.point,
-                      });
-                    }}
-                  />
-                );
-              })}
-            </>
-          )}
-
-          {/* Parametric WallOpening CAD symbols */}
-          {project.proposedLayers.openings.map((opening) => (
-            <OpeningShape
-              key={opening.id}
-              opening={opening}
-              framedWalls={project.proposedLayers.framedWalls}
-              foundationWalls={project.existingConditions.foundationWalls}
-              canvasTheme={canvasTheme}
-              isSelected={
-                selectedEntity?.kind === "opening" && selectedEntity.id === opening.id
-              }
-              isInteractive={isSelectMode}
-              onSelect={handleSelectOpening}
-              onMoveOffset={handleMoveOpeningOffset}
-            />
-          ))}
-
-          {/* Parametric BathFixture CAD symbols */}
-          {project.proposedLayers.bathFixtures.map((fixture) => (
-            <FixtureShape
-              key={fixture.id}
-              fixture={fixture}
-              canvasTheme={canvasTheme}
-              isSelected={
-                selectedEntity?.kind === "bath_fixture" &&
-                selectedEntity.id === fixture.id
-              }
-              isInteractive={isSelectMode}
-              onSelect={handleSelectFixture}
-              onMoveEnd={handleMoveFixtureEnd}
-            />
-          ))}
-        </Layer>
-
-        {/* Layer 4: Compliance & Clearance Overlays */}
-        <Layer listening={false}>
-          {panel && (
-            <Group>
-              <Rect
-                x={toPx(panel.position.x) - ((Math.max(30, panel.widthIn) - panel.widthIn) / 2) * PX_PER_INCH}
-                y={toPx(panel.position.y) + 10}
-                width={Math.max(30, panel.widthIn) * PX_PER_INCH}
-                height={panel.requiredClearanceDepthIn * PX_PER_INCH}
-                fill={canvasTheme.measureFill}
-                stroke={canvasTheme.measureStroke}
-                strokeWidth={1.5}
-                dash={[6, 4]}
-              />
-              <Text
-                x={toPx(panel.position.x) - 10}
-                y={toPx(panel.position.y) + 16}
-                text={`NEC 30"x36"`}
-                fontSize={10}
-                fill={canvasTheme.measureText}
-              />
-            </Group>
-          )}
-
-          {/* Compliance violation rings for flagged rooms, walls, beams, soffits */}
-          {project.proposedLayers.rooms.map((room) => {
-            if (!highlightSet.has(room.id) || !room.polygon || room.polygon.length < 3) {
-              return null;
-            }
-            return (
-              <Line
-                key={`err-room-${room.id}`}
-                points={room.polygon.flatMap((pt) => [toPx(pt.x), toPx(pt.y)])}
-                closed
-                stroke={canvasTheme.violationStroke}
-                strokeWidth={2.5}
-                dash={[6, 4]}
-              />
-            );
-          })}
-
-          {project.proposedLayers.framedWalls.map((wall) => {
-            if (!highlightSet.has(wall.id)) {
-              return null;
-            }
-            return (
-              <Line
-                key={`err-wall-${wall.id}`}
-                points={[
-                  toPx(wall.startPoint.x),
-                  toPx(wall.startPoint.y),
-                  toPx(wall.endPoint.x),
-                  toPx(wall.endPoint.y),
-                ]}
-                stroke={canvasTheme.violationStroke}
-                strokeWidth={8}
-                opacity={0.45}
-              />
-            );
-          })}
-
-          {project.existingConditions.structuralBeams.map((beam) =>
-            highlightSet.has(beam.id) ? (
-              <Line
-                key={`err-beam-${beam.id}`}
-                points={beam.path.flatMap((pt) => [toPx(pt.x), toPx(pt.y)])}
-                stroke={canvasTheme.violationStroke}
-                strokeWidth={beam.widthIn * PX_PER_INCH + 4}
-                opacity={0.4}
-              />
-            ) : null,
-          )}
-
-          {project.existingConditions.hvacSoffits.map((soffit) =>
-            highlightSet.has(soffit.id) ? (
-              <Line
-                key={`err-soff-${soffit.id}`}
-                points={soffit.path.flatMap((pt) => [toPx(pt.x), toPx(pt.y)])}
-                stroke={canvasTheme.violationStroke}
-                strokeWidth={soffit.widthIn * PX_PER_INCH + 4}
-                opacity={0.35}
-              />
-            ) : null,
-          )}
-
-          {project.proposedLayers.bathFixtures.map((fixture) => {
-            if (!highlightSet.has(fixture.id)) {
-              return null;
-            }
-            return (
-              <Circle
-                key={`err-fixture-${fixture.id}`}
-                x={toPx(fixture.position.x)}
-                y={toPx(fixture.position.y)}
-                radius={Math.max(fixture.widthIn, fixture.depthIn) * PX_PER_INCH * 0.65}
-                stroke={canvasTheme.violationStroke}
-                strokeWidth={2.5}
-                dash={[6, 4]}
-              />
-            );
-          })}
-
-          {project.proposedLayers.openings.map((opening) => {
-            if (!highlightSet.has(opening.id)) {
-              return null;
-            }
-            const pos = resolveOpeningCenterPx(opening, project);
-            if (!pos) return null;
-            return (
-              <Circle
-                key={`err-opening-${opening.id}`}
-                x={pos.x}
-                y={pos.y}
-                radius={(opening.widthIn * PX_PER_INCH) / 2 + 6}
-                stroke={canvasTheme.violationStroke}
-                strokeWidth={2.5}
-                dash={[5, 3]}
-              />
-            );
-          })}
-
-          {panel && highlightSet.has(panel.id) && (
-            <Rect
-              x={toPx(panel.position.x) - 6}
-              y={toPx(panel.position.y) - 6}
-              width={panel.widthIn * PX_PER_INCH + 12}
-              height={16}
-              stroke={canvasTheme.violationStroke}
-              strokeWidth={2.5}
-              dash={[5, 3]}
-            />
-          )}
-
-          {project.existingConditions.structuralPosts.map((post) => {
-            if (!highlightSet.has(post.id)) return null;
-            const r = Math.max(4, (post.diameterIn / 2) * PX_PER_INCH * 2) + 5;
-            return (
-              <Circle
-                key={`err-post-${post.id}`}
-                x={toPx(post.position.x)}
-                y={toPx(post.position.y)}
-                radius={r}
-                stroke={canvasTheme.violationStroke}
-                strokeWidth={2.5}
-                dash={[5, 3]}
-              />
-            );
-          })}
-
-          {project.existingConditions.utilities.plumbingStubOuts.map((stub) => {
-            if (!highlightSet.has(stub.id)) return null;
-            return (
-              <Circle
-                key={`err-stub-${stub.id}`}
-                x={toPx(stub.position.x)}
-                y={toPx(stub.position.y)}
-                radius={11}
-                stroke={canvasTheme.violationStroke}
-                strokeWidth={2.5}
-                dash={[5, 3]}
-              />
-            );
-          })}
-
-          {project.existingConditions.windowBucks.map((buck) => {
-            if (!highlightSet.has(buck.id)) return null;
-            const pos = resolveWindowBuckPosition(
-              buck.wallId,
-              buck.offsetAlongWallIn,
-              project.existingConditions.foundationWalls,
-            );
-            if (!pos) return null;
-            const widthPx = buck.widthIn * PX_PER_INCH;
-            return (
-              <Group key={`err-wb-${buck.id}`} x={pos.x} y={pos.y} rotation={pos.angleDeg}>
-                <Rect
-                  x={-4}
-                  y={-9}
-                  width={widthPx + 8}
-                  height={18}
-                  stroke={canvasTheme.violationStroke}
-                  strokeWidth={2.5}
-                  dash={[5, 3]}
-                />
-              </Group>
-            );
-          })}
-
-          {/* Diagnostic ClearanceZone overlays from compliance findings */}
-          {findings.map((finding, idx) => {
-            if (!finding.clearanceZone) return null;
-            const zone = finding.clearanceZone;
-            const isHovered =
-              hoveredFinding !== null &&
-              hoveredFinding !== undefined &&
-              (hoveredFinding === finding ||
-                (hoveredFinding.ruleId === finding.ruleId &&
-                  hoveredFinding.clearanceZone === finding.clearanceZone));
-            const isWarning = finding.severity === "warning";
-            const isInfo = finding.severity === "info";
-            const stroke = isInfo
-              ? canvasTheme.selection
-              : isWarning
-                ? canvasTheme.warningStroke
-                : canvasTheme.violationStroke;
-            const fill = isInfo
-              ? isHovered
-                ? canvasTheme.infoFillHover
-                : canvasTheme.infoFill
-              : isWarning
-                ? isHovered
-                  ? canvasTheme.warningFillHover
-                  : canvasTheme.warningFill
-                : isHovered
-                  ? canvasTheme.violationFillHover
-                  : canvasTheme.violationFill;
-            return (
-              <Group
-                key={`cz-${finding.ruleId}-${idx}`}
-                x={toPx(zone.x)}
-                y={toPx(zone.y)}
-                rotation={zone.rotationDeg ?? 0}
-              >
-                <Rect
-                  x={0}
-                  y={0}
-                  width={toPx(zone.width)}
-                  height={toPx(zone.height)}
-                  fill={fill}
-                  stroke={stroke}
-                  strokeWidth={isHovered ? 2.5 : 1.5}
-                  dash={[6, 4]}
-                />
-                <Text
-                  x={4}
-                  y={4}
-                  text={zone.label ?? finding.codeReference}
-                  fontSize={10}
-                  fontStyle="bold"
-                  fill={stroke}
-                />
-              </Group>
-            );
-          })}
-        </Layer>
-
-        {/* Layer 5: Active Tool Ghost Preview & Snap Reticle */}
-        <Layer listening={false}>
-          {/* Foundation polyline in-progress */}
-          {activeTool === "foundation" && foundationDraft.length > 0 && (
-            <>
-              <Line
-                points={foundationDraft.flatMap((pt) => [toPx(pt.x), toPx(pt.y)])}
-                stroke={canvasTheme.selection}
-                strokeWidth={8 * PX_PER_INCH}
-                opacity={0.4}
-              />
-              {foundationDraft.map((pt, idx) => (
-                <Circle
-                  key={`fd-${idx}`}
-                  x={toPx(pt.x)}
-                  y={toPx(pt.y)}
-                  radius={4}
-                  fill={canvasTheme.selection}
-                />
-              ))}
-            </>
-          )}
-
-          {/* Active ghost segment + midpoint architectural length badge */}
-          {activeGhostSegment &&
-            !isZeroLengthSegment(activeGhostSegment.start, activeGhostSegment.end) && (() => {
-              const { start, end } = activeGhostSegment;
-              const x1 = toPx(start.x);
-              const y1 = toPx(start.y);
-              const x2 = toPx(end.x);
-              const y2 = toPx(end.y);
-              const lenEighths = Math.round(segmentLengthEighths(start, end));
-              const label = formatArchitectural(lenEighths);
-              const midX = (x1 + x2) / 2;
-              const midY = (y1 + y2) / 2;
-              const isMeasure = activeTool === "measure";
-
-              return (
-                <Group>
-                  <Line
-                    points={[x1, y1, x2, y2]}
-                    stroke={isMeasure ? canvasTheme.warningStroke : canvasTheme.selection}
-                    strokeWidth={isMeasure ? 2 : 3.5 * PX_PER_INCH}
-                    opacity={isMeasure ? 1 : 0.45}
-                    dash={[6, 4]}
-                  />
-                  <Rect
-                    x={midX - 38}
-                    y={midY - 22}
-                    width={76}
-                    height={18}
-                    rx={4}
-                    fill={canvasTheme.proposedWallStroke}
-                    opacity={0.88}
-                  />
-                  <Text
-                    x={midX - 38}
-                    y={midY - 19}
-                    width={76}
-                    align="center"
-                    text={label}
-                    fontSize={11}
-                    fill={canvasTheme.handleFill}
-                  />
-                </Group>
-              );
-            })()}
-
-          {/* Opening & BathFixture hover placement previews */}
-          {activeTool === "opening" && (() => {
-            const preset = getOpeningPreset(openingPresetId);
-            const target = findOpeningHostTarget(
-              cursorSnap.point,
-              preset,
-              project.proposedLayers.framedWalls,
-              project.existingConditions.foundationWalls,
-            );
-            if (!target) return null;
-            const previewOpening: WallOpening = {
-              id: "__preview_opening__",
-              wallId: target.wallId,
-              kind: preset.kind,
-              offsetAlongWallEighths: target.offsetAlongWallEighths,
-              widthIn: preset.widthIn,
-              heightIn: preset.heightIn,
-              ...(preset.sillHeightIn !== undefined
-                ? { sillHeightIn: preset.sillHeightIn }
-                : {}),
-              ...(preset.hingeSide !== undefined ? { hingeSide: preset.hingeSide } : {}),
-              ...(preset.swingDirection !== undefined
-                ? { swingDirection: preset.swingDirection }
-                : {}),
-              ...(preset.isEgress !== undefined ? { isEgress: preset.isEgress } : {}),
-            };
-            return (
-              <OpeningShape
-                opening={previewOpening}
-                framedWalls={project.proposedLayers.framedWalls}
-                foundationWalls={project.existingConditions.foundationWalls}
-                canvasTheme={canvasTheme}
-                isPreview
-              />
-            );
-          })()}
-
-          {activeTool === "bath_fixture" && (() => {
-            const preset = getBathFixturePreset(fixturePresetId);
-            return (
-              <FixtureShape
-                fixture={{
-                  id: "__preview_fixture__",
-                  roomId: "",
-                  type: preset.type,
-                  position: cursorSnap.point,
-                  widthIn: preset.widthIn,
-                  depthIn: preset.depthIn,
-                  rotationDeg: 0,
-                }}
-                canvasTheme={canvasTheme}
-                isPreview
-              />
-            );
-          })()}
-
-          {/* Live Snap Reticle */}
-          {activeTool !== "pan" && !isSpaceDown && (() => {
-            const sx = toPx(cursorSnap.point.x);
-            const sy = toPx(cursorSnap.point.y);
-
-            if (cursorSnap.snapKind === "endpoint") {
-              return (
-                <Group>
-                  <Rect
-                    x={sx - 5}
-                    y={sy - 5}
-                    width={10}
-                    height={10}
-                    stroke={canvasTheme.snapEndpoint}
-                    strokeWidth={2}
-                  />
-                  <Text
-                    x={sx + 9}
-                    y={sy - 6}
-                    text="Endpoint"
-                    fontSize={10}
-                    fill={canvasTheme.snapEndpoint}
-                  />
-                </Group>
-              );
-            }
-            if (cursorSnap.snapKind === "midpoint") {
-              return (
-                <Group>
-                  <Line
-                    points={[sx, sy - 6, sx + 5.5, sy + 4.5, sx - 5.5, sy + 4.5]}
-                    closed
-                    stroke={canvasTheme.snapMidpoint}
-                    strokeWidth={2}
-                  />
-                  <Text
-                    x={sx + 9}
-                    y={sy - 6}
-                    text="Midpoint"
-                    fontSize={10}
-                    fill={canvasTheme.snapMidpoint}
-                  />
-                </Group>
-              );
-            }
-            if (cursorSnap.snapKind === "face") {
-              return (
-                <Group>
-                  <Line
-                    points={[sx, sy - 6, sx + 6, sy, sx, sy + 6, sx - 6, sy]}
-                    closed
-                    stroke={canvasTheme.snapFace}
-                    strokeWidth={2}
-                  />
-                  <Text
-                    x={sx + 9}
-                    y={sy - 6}
-                    text="Wall Face"
-                    fontSize={10}
-                    fill={canvasTheme.snapFace}
-                  />
-                </Group>
-              );
-            }
-            return (
-              <Group>
-                <Line points={[sx - 6, sy, sx + 6, sy]} stroke={canvasTheme.snapCrosshair} strokeWidth={1.2} />
-                <Line points={[sx, sy - 6, sx, sy + 6]} stroke={canvasTheme.snapCrosshair} strokeWidth={1.2} />
-              </Group>
-            );
-          })()}
-        </Layer>
+        <DraftingHudLayer
+          project={project}
+          canvasTheme={canvasTheme}
+          activeTool={activeTool}
+          isSpaceDown={isSpaceDown}
+          foundationDraft={foundationDraft}
+          activeGhostSegment={activeGhostSegment}
+          cursorSnap={cursorSnap}
+          openingPresetId={openingPresetId}
+          fixturePresetId={fixturePresetId}
+          showDimensions={visibility.dimensions}
+          isDrafting={Boolean(draftStart) || foundationDraft.length > 0}
+        />
       </Stage>
 
-      {/* Floating Numeric Length HUD */}
       {numericOpen && numericHudStyle && (
         <form
           className="numeric-hud"
@@ -1974,12 +692,13 @@ export function BasementCanvas({
           onSubmit={handleNumericSubmit}
         >
           <label htmlFor="cad-numeric-length">Length</label>
-          <input
+          <TextInput
             ref={numericInputRef}
             id="cad-numeric-length"
             type="text"
+            monospace
             value={numericValue}
-            placeholder={`e.g. 12'6" or 96"`}
+            placeholder={'e.g. 12\'6" or 96"'}
             onChange={(e) => {
               setNumericValue(e.target.value);
               setNumericError(null);

@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { CadTool, EditorAction, SelectedEntityRef } from "../state/editorReducer.js";
 import {
   Divider,
   IconBathFixture,
   IconBeam,
+  IconButton,
   IconElectricalPanel,
   IconFoundation,
   IconMeasure,
@@ -17,6 +18,7 @@ import {
   IconWall,
   IconWindowBuck,
   Kbd,
+  ListRowButton,
 } from "../ui/index.js";
 
 interface ToolbarProps {
@@ -125,7 +127,17 @@ const EXISTING_CONDITION_TOOLS: readonly ToolButtonDef[] = [
 ];
 
 export function Toolbar({ activeTool, selectedEntity, dispatch }: ToolbarProps) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth <= 1180 : false,
+  );
+  const [userPinned, setUserPinned] = useState(false);
+
+  useEffect(() => {
+    if (userPinned) return;
+    const onResize = () => setCollapsed(window.innerWidth <= 1180);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [userPinned]);
 
   const renderToolButton = (tool: ToolButtonDef) => {
     const isActive = activeTool === tool.id;
@@ -133,10 +145,10 @@ export function Toolbar({ activeTool, selectedEntity, dispatch }: ToolbarProps) 
       ? `${tool.label} (${tool.shortcut}) — ${tool.description}`
       : `${tool.label} — ${tool.description}`;
     return (
-      <button
+      <ListRowButton
         key={tool.id}
-        type="button"
-        className={`palette-tool-btn ${isActive ? "is-active" : ""}`}
+        active={isActive}
+        className="palette-tool-btn"
         aria-pressed={isActive}
         aria-label={tool.shortcut ? `${tool.label} (${tool.shortcut})` : tool.label}
         title={tooltip}
@@ -150,7 +162,7 @@ export function Toolbar({ activeTool, selectedEntity, dispatch }: ToolbarProps) 
             {tool.shortcut && <Kbd>{tool.shortcut}</Kbd>}
           </>
         )}
-      </button>
+      </ListRowButton>
     );
   };
 
@@ -162,15 +174,18 @@ export function Toolbar({ activeTool, selectedEntity, dispatch }: ToolbarProps) 
     >
       <div className="palette-header">
         {!collapsed && <span className="palette-title">Tools</span>}
-        <button
-          type="button"
+        <IconButton
+          size="sm"
           className="palette-collapse-btn"
           aria-label={collapsed ? "Expand tool labels" : "Collapse tool labels"}
           title={collapsed ? "Expand tool labels" : "Collapse to icon rail"}
-          onClick={() => setCollapsed((c) => !c)}
+          onClick={() => {
+            setUserPinned(true);
+            setCollapsed((c) => !c);
+          }}
         >
           {collapsed ? "»" : "«"}
-        </button>
+        </IconButton>
       </div>
 
       <div className="tool-rail-group" aria-label="Draw Proposed">
@@ -187,8 +202,7 @@ export function Toolbar({ activeTool, selectedEntity, dispatch }: ToolbarProps) 
 
       <div className="tool-rail-footer">
         <Divider />
-        <button
-          type="button"
+        <ListRowButton
           className="palette-tool-btn tool-btn-danger"
           disabled={!selectedEntity}
           aria-label="Delete Selected (Delete)"
@@ -204,7 +218,7 @@ export function Toolbar({ activeTool, selectedEntity, dispatch }: ToolbarProps) 
               <Kbd>Del</Kbd>
             </>
           )}
-        </button>
+        </ListRowButton>
       </div>
     </aside>
   );

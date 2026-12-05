@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const WEB_SRC = new URL("../src", import.meta.url).pathname;
-const TARGET_DIRS = [join(WEB_SRC, "components"), join(WEB_SRC, "ui")];
+const TARGET_DIRS = [join(WEB_SRC, "components"), join(WEB_SRC, "ui"), join(WEB_SRC, "styles")];
 const TARGET_FILES = [join(WEB_SRC, "App.css")];
 
 const COLOR_LITERAL_RE = /#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(/g;
